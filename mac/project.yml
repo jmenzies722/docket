@@ -1,0 +1,35 @@
+name: DocketMac
+options: { bundleIdPrefix: app.docketlist, deploymentTarget: { macOS: "26.0" }, createIntermediateGroups: true }
+settings:
+  base: { SWIFT_VERSION: "5.0", MARKETING_VERSION: "0.7", CURRENT_PROJECT_VERSION: "1", CODE_SIGN_STYLE: Manual, CODE_SIGN_IDENTITY: "-", ENABLE_USER_SCRIPT_SANDBOXING: NO }
+targets:
+  Docket:
+    type: application
+    platform: macOS
+    # The words and shapes of the list are the iPhone app's, so the two can't drift apart.
+    sources: [App, Assets.xcassets, { path: ../ios/App/Models.swift, group: Shared }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: app.docketlist.mac, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Docket
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        CFBundleURLTypes: [{ CFBundleURLName: app.docketlist.mac, CFBundleURLSchemes: [docket] }]
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSCalendarsFullAccessUsageDescription: Docket reads the calendars you tick so Claude can plan around your real day, and adds the time blocks you approve.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+    postBuildScripts:
+      - name: Put Docket inside the app
+        basedOnDependencyAnalysis: false
+        script: |
+          to="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/docket"
+          mkdir -p "$to" && rsync -a --delete --include='/server.ts' --include='/package.json' --include='/lib/***' --include='/public/***' --include='/bin/***' --exclude='*' "$SRCROOT/../server/" "$to/"
+  DocketTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests, { path: App, excludes: [Main.swift] }, { path: ../ios/App/Models.swift, group: Shared }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: app.docketlist.mac.tests } }
+schemes:
+  Docket: { build: { targets: { Docket: all, DocketTests: [test] } }, test: { targets: [DocketTests] } }

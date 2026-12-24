@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+build/
+# Made by xcodegen from project.yml
+*.xcodeproj/
+# Your own settings and list stay on your Mac
+config.json
+docket.json

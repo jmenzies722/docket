@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+// todo fix the login bug        add a task
+// todo                          what needs you
+const url = `http://localhost:${process.env.DOCKET_PORT ?? 4400}`, args = process.argv.slice(2), text = args.join(' ').trim();
+if (text === '--help' || text === '-h') { console.log('todo                      see what needs you\ntodo fix the login bug    add a task\ntodo "#ember fix crash"   add it to a project'); process.exit(0); }
+try {
+  if (text) {
+    const r = await fetch(url + '/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }), b = await r.json();
+    if (!r.ok) { console.error(b.error); process.exit(1); } console.log(`Added${b.task.project ? ` to ${b.task.project}` : ''}: ${b.task.text}`);
+  } else {
+    const s = await (await fetch(url + '/api/state')).json();
+    for (const [g, name] of [['need', 'Needs you'], ['work', 'Agents working'], ['next', 'Next']]) { const l = s.items.filter((i) => i.group === g); if (l.length) console.log(`\n${name} (${l.length})\n` + l.slice(0, 12).map((i) => `  ${i.title}${[i.project, i.why].filter(Boolean).length ? `  (${[i.project, i.why].filter(Boolean).join(', ')})` : ''}`).join('\n')); }
+    console.log(`\n${url}`);
+  }
+} catch { console.error("Docket isn't running. Start it with: npm start"); process.exit(1); }

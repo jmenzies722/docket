@@ -1,0 +1,9 @@
+{
+  "projects": [
+    { "folder": "~/Code/personal", "login": "~/.claude-personal" },
+    { "folder": "~/Code/work", "login": "~/.claude" }
+  ],
+  "logins": ["~/.claude", "~/.claude-personal"],
+  "login": "~/.claude-personal",
+  "never": ["client-name"]
+}

@@ -1,0 +1,29 @@
+name: Docket
+options: { bundleIdPrefix: app.docketlist, deploymentTarget: { iOS: "26.1" }, createIntermediateGroups: true }
+settings:
+  base: { SWIFT_VERSION: "5.0", MARKETING_VERSION: "0.7", CURRENT_PROJECT_VERSION: "1", CODE_SIGN_STYLE: Automatic, TARGETED_DEVICE_FAMILY: "1" }
+targets:
+  Docket:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: app.docketlist.ios, ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon, ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor } }
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Docket
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: { UIColorName: "" }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSLocalNetworkUsageDescription: Docket reads your list from your Mac over Wi-Fi.
+        ITSAppUsesNonExemptEncryption: false
+  DocketTests:
+    type: bundle.unit-test
+    platform: iOS
+    # The app's own code is compiled in, so xctest can run these without launching the app.
+    sources: [Tests, { path: App, excludes: [DocketApp.swift, "*.xcassets", "*.plist"] }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
+schemes:
+  Docket: { build: { targets: { Docket: all, DocketTests: [test] } }, test: { targets: [DocketTests] } }

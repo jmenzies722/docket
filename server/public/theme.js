@@ -1,0 +1,2 @@
+// Runs before the page is drawn, so it never flashes the wrong colors.
+{ const m = matchMedia('(prefers-color-scheme: light)'); window.paintTheme = () => { let t; try { t = localStorage.docketTheme; } catch { } document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : m.matches ? 'light' : 'dark'; }; m.addEventListener('change', window.paintTheme); window.paintTheme(); if (window.webkit?.messageHandlers?.docket) document.documentElement.classList.add('app'); }
