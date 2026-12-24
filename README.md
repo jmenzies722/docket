@@ -2,7 +2,9 @@
 
 A to-do list for people who work with Claude Code. Your reminders, your goals and your agents' work, in one place, on your Mac and iPhone.
 
-![Docket on the Mac, with one task on top and the rest underneath](docs/mac.jpg)
+[![Demo: adding a reminder, handing three tasks to agents, checking their proof, then using the iPhone app](docs/demo.webp)](docs/demo.mp4)
+
+**[Watch it with sound](docs/demo.mp4)** (49 seconds). The tasks are made up, and a stand-in plays the agents, so they finish much faster than real ones.
 
 - **One thing at a time.** Today shows the next thing to do, and the rest waits.
 - **Type it the way you'd say it.** "Call the bank tomorrow 9am" sets the reminder.
@@ -12,7 +14,7 @@ A to-do list for people who work with Claude Code. Your reminders, your goals an
 
 Your list is kept on your Mac, with no Docket account and no Docket server. What you give Claude goes to Claude, on your own plan.
 
-<img src="docs/iphone.jpg" width="260" alt="Docket on the iPhone, with one task card on top">
+<img src="docs/mac.jpg" width="560" alt="Docket on the Mac, with one task on top and the rest underneath"> <img src="docs/iphone.jpg" width="161" alt="Docket on the iPhone, with one task card on top">
 
 ## What you need
 
