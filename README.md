@@ -2,9 +2,9 @@
 
 A to-do list for people who work with Claude Code. Your reminders, your goals and your agents' work, in one place, on your Mac and iPhone.
 
-[![Demo: adding a reminder, handing three tasks to agents, checking their proof, then using the iPhone app](docs/demo.webp)](https://github.com/jmenzies722/docket/raw/main/docs/demo.mp4)
+[![Demo: adding a reminder, handing three tasks to agents, checking their proof, then using the iPhone app](docs/demo.webp)](https://jmenzies722.github.io/docket/)
 
-**[Download it with sound](https://github.com/jmenzies722/docket/raw/main/docs/demo.mp4)** (49 seconds, 10 MB). The tasks are made up, and a stand-in plays the agents, so they finish much faster than real ones.
+**[Watch it with sound](https://jmenzies722.github.io/docket/)** (49 seconds). The tasks are made up, and a stand-in plays the agents, so they finish much faster than real ones.
 
 - **One thing at a time.** Today shows the next thing to do, and the rest waits.
 - **Type it the way you'd say it.** "Call the bank tomorrow 9am" sets the reminder.
