@@ -4,12 +4,12 @@ import UserNotifications
 /// Reminders ring from the iPhone itself, so they come even when your Mac is asleep or far away.
 struct Chime: Equatable { var key: String; var title: String; var body: String; var at: Double; var number: Bool; var id: String { "\(key)|\(Int(at))" } }
 @MainActor final class Bell: NSObject, UNUserNotificationCenterDelegate {
-    private let mac: Mac; private var set: [Chime]?; private var center: UNUserNotificationCenter { .current() }
+    private let mac: Mac; private var set: [Chime]?; private var held = ""; private var center: UNUserNotificationCenter { .current() }
     /// Tests answer reminders without a real notification centre behind them.
     init(_ m: Mac, live: Bool = true) {
         mac = m; super.init(); guard live else { return }; center.delegate = self; m.arrived = { [weak self] s in Task { await self?.plan(s) } }
         let b = { UNNotificationAction(identifier: $0, title: $1, options: .authenticationRequired) }, later = [b("hour", "In an hour"), b("tomorrow", "Tomorrow")]
-        center.setNotificationCategories([UNNotificationCategory(identifier: "due", actions: [b("done", "Done")] + later, intentIdentifiers: []), UNNotificationCategory(identifier: "number", actions: [UNTextInputNotificationAction(identifier: "number", title: "Enter it", options: .authenticationRequired, textInputButtonTitle: "Save", textInputPlaceholder: "The number now")] + later, intentIdentifiers: [])])
+        center.setNotificationCategories([UNNotificationCategory(identifier: "due", actions: [b("done", "Done")] + later, intentIdentifiers: []), UNNotificationCategory(identifier: "number", actions: [UNTextInputNotificationAction(identifier: "number", title: "Enter it", options: .authenticationRequired, textInputButtonTitle: "Save", textInputPlaceholder: "The number now")] + later, intentIdentifiers: []), UNNotificationCategory(identifier: "day", actions: [], intentIdentifiers: [])])
         if let s = m.state { Task { await plan(s) } }
     }
     /// What should ring, soonest first. iOS keeps 64 at most, so repeating ones get their next few rounds and the rest follow as you use the app.
@@ -20,6 +20,8 @@ struct Chime: Equatable { var key: String; var title: String; var body: String; 
             if due > now { out.append(ring(due, say)); if let e = i.every { var at = due; for _ in 1..<(e == "month" ? 3 : e == "week" ? 4 : 7) { guard let n = Reader.next(at, e, now: at) else { break }; at = n; out.append(ring(at, say)) } } }
             else { let days = ((now - due) / 86_400_000).rounded(.down) + 1; out.append(ring(due + days * 86_400_000, "Did you do it?")) }
         }
+        // The evening check-in, tonight and the next few nights, so it still asks when you haven't opened Docket.
+        if let l = s.loop, l.at > 0 { for n in 0..<6 { let at = (Calendar.current.date(byAdding: .day, value: n, to: Date(timeIntervalSince1970: l.at / 1000)) ?? .now).timeIntervalSince1970 * 1000; if at > now, n > 0 || (!l.closed && !l.picks.isEmpty) { out.append(Chime(key: "day:close", title: "How did today go?", body: "One minute: say what you did, and see what moved.", at: at, number: false)) } } }
         return Array(out.sorted { $0.at < $1.at }.prefix(60))
     }
     /// Rings nobody needs any more. One whose moment has just come is left alone, so a list update at that very second can't silence it.
@@ -27,12 +29,12 @@ struct Chime: Equatable { var key: String; var title: String; var body: String; 
         have.filter { id in let p = id.split(separator: "|"); return !want.contains(id) && !(p.count == 2 && due.contains(String(p[0])) && abs(now - (Double(p[1]) ?? 0)) < 120_000) }
     }
     func plan(_ s: ListState) async {
-        let now = Mac.now, want = Self.rings(s, now: now), due = Set(s.items.filter(\.dueNow).map(\.key)); guard want != set else { return }; set = want
+        let now = Mac.now, want = Self.rings(s, now: now), due = Set(s.items.filter(\.dueNow).map(\.key) + (s.loop?.open == true ? ["day:close"] : [])), now1 = "\(due.sorted()) \(s.group("need").count)"; guard want != set || now1 != held else { return }; set = want; held = now1
         if !want.isEmpty { _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge]) }
         let have = Set(await center.pendingNotificationRequests().map(\.identifier)), ids = Set(want.map(\.id)); center.removePendingNotificationRequests(withIdentifiers: Self.stale(have, ids, due, now))
         center.removeDeliveredNotifications(withIdentifiers: await center.deliveredNotifications().map(\.request.identifier).filter { !due.contains(String($0.prefix { $0 != "|" })) })
         for r in want where !have.contains(r.id) || r.at < now + 86_400_000 {
-            let c = UNMutableNotificationContent(); c.title = r.title; c.body = r.body; c.sound = .default; c.categoryIdentifier = r.number ? "number" : "due"; c.userInfo = ["key": r.key, "at": r.at]; c.interruptionLevel = .active
+            let c = UNMutableNotificationContent(); c.title = r.title; c.body = r.body; c.sound = .default; c.categoryIdentifier = r.key == "day:close" ? "day" : r.number ? "number" : "due"; c.userInfo = ["key": r.key, "at": r.at]; c.interruptionLevel = .active
             try? await center.add(UNNotificationRequest(identifier: r.id, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: r.at / 1000)), repeats: false)))
         }
         try? await center.setBadgeCount(s.group("need").count)

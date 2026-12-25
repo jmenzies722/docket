@@ -1,40 +1,39 @@
-import Charts
 import SwiftUI
 
 struct GoalsPage: View {
-    @Bindable var mac: Mac; var only: String?; var open: (String) -> Void
+    @Bindable var mac: Mac; var only: String?; var space: Namespace.ID; var open: (String) -> Void
     var body: some View {
         if let s = mac.state {
-            let all = s.goals(only)
-            Rows(mac: mac) { Hero(title: "Goals", sub: all.isEmpty ? "" : "They move when the real number moves, or a step is finished.") } content: {
+            let up = s.loop?.results.filter(\.moved).count ?? 0, all = s.goals(only)
+            Rows(mac: mac) { Hero(title: "Goals", sub: all.isEmpty ? "" : up > 0 ? "\(up < 4 ? Words.small[up] : "\(up)") of \(all.count) moved today." : "They move when the real number moves, or a step is finished.") } content: {
                 if all.isEmpty { Quiet(text: "Say what you want to achieve. Claude makes the plan, you approve it, and the steps land in your days.") }
                 ForEach(all.sorted { ($0.state == "done" ? 1 : 0) < ($1.state == "done" ? 1 : 0) }) { g in
-                    Button { open(g.key) } label: { GoalRow(goal: g) }.buttonStyle(.plain).listRowInsets(.init(top: 13, leading: 20, bottom: 13, trailing: 20)).listRowBackground(Color.clear).listRowSeparatorTint(Color.line)
+                    Button { open(g.key) } label: { GoalRow(goal: g, result: s.result(g.id)) }.buttonStyle(.plain).matchedTransitionSource(id: g.key, in: space).listRowInsets(.init(top: 13, leading: 20, bottom: 13, trailing: 20)).listRowBackground(Color.clear).listRowSeparatorTint(Color.line)
                 }
             }
         }
     }
 }
 struct GoalRow: View {
-    var goal: Goal
+    var goal: Goal; var result: Moved?
     var body: some View {
         let g = goal, m = g.measure, live = g.state == "on" || g.state == "done"
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) { Text(g.title).font(.callout.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading); Spacer(minLength: 0); if live { Text(m.map { Words.num($0.now) } ?? "\(Int((g.progress * 100).rounded()))%").font(.title3.bold()).monospacedDigit().foregroundStyle(Color.ink).contentTransition(.numericText()) } }
-            if live { Meter(value: g.progress, done: g.state == "done") }
+            HStack(alignment: .firstTextBaseline, spacing: 12) { Text(g.title).font(.callout.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.leading); Spacer(minLength: 0); if live { if g.trail != nil { Road(goal: g, tiny: true).frame(width: 64).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 } }; Text(Words.num(m?.now ?? Double(g.finished))).font(.title2.bold()).monospacedDigit().foregroundStyle(Color.ink).contentTransition(.numericText()) } }
+            if live { Meter(value: result?.after ?? g.progress, done: g.state == "done", from: result?.before) }
             HStack(spacing: 12) {
                 switch g.state {
                 case "planning": Text("Claude is writing the plan").foregroundStyle(Color.mute); Spacer(); ProgressView().controlSize(.small)
                 case "review": Text("The plan is ready for you").foregroundStyle(Color.dawn); Spacer(); Text(Words.count(g.draft.count, "step")).foregroundStyle(Color.faint)
                 case "stuck": Text(g.why).foregroundStyle(Color.dawn); Spacer()
-                default: Text(g.state == "done" ? "You got there" : g.next.isEmpty ? "No steps left" : "Next: \(g.next)").foregroundStyle(Color.mute); Spacer(); Text((m.map { "of \(Words.num($0.target))" } ?? "\(g.finished) of \(g.steps)") + (g.by > 0 ? " by \(Words.date(g.by))" : "")).foregroundStyle(Color.faint).layoutPriority(1)
+                default: if g.state == "on", let r = result, r.moved { Text("\(r.today) today").fontWeight(.medium).foregroundStyle(Color.good) } else { Text(g.state == "done" ? "You got there" : g.next.isEmpty ? "Every step is done" : "Next: \(g.next)").foregroundStyle(Color.mute) }; Spacer(); Text("of \(Words.num(m?.target ?? Double(g.steps))) \(m?.what ?? "steps")").foregroundStyle(Color.faint).layoutPriority(1)
                 }
             }.font(.footnote).lineLimit(1)
         }.contentShape(.rect).accessibilityElement(children: .combine)
     }
 }
 struct GoalPage: View {
-    @Bindable var mac: Mac; var key: String; var open: (String) -> Void; @State private var off: Set<Int> = []; @State private var words = ""; @State private var number = ""; @State private var busy = false; @State private var sure = false; @AppStorage("plan") private var way = "cards"; @FocusState private var typing: Bool; @Environment(\.dismiss) private var dismiss
+    @Bindable var mac: Mac; var key: String; var open: (String) -> Void; @State private var off: Set<Int> = []; @State private var words = ""; @State private var number = ""; @State private var busy = false; @State private var sure = false; @State private var past = false; @AppStorage("plan") private var way = "cards"; @FocusState private var typing: Bool; @Environment(\.dismiss) private var dismiss
     var body: some View {
         if let g = mac.state?.goals?.first(where: { $0.key == key }) {
             ScrollView { VStack(alignment: .leading, spacing: 14) {
@@ -68,26 +67,34 @@ struct GoalPage: View {
     }
     @ViewBuilder private func live(_ g: Goal) -> some View {
         let m = g.measure, steps = g.keys.compactMap { k in mac.state?.items.first { $0.key == k } }.filter { $0.number == nil }
-        HStack(alignment: .firstTextBaseline, spacing: 8) { Text(m.map { Words.num($0.now) } ?? "\(Int((g.progress * 100).rounded()))%").font(.system(.title, weight: .bold)).monospacedDigit().foregroundStyle(Color.ink).contentTransition(.numericText()); Text(m.map { "of \(Words.num($0.target)) \($0.what)" } ?? "\(g.finished) of \(Words.count(g.steps, "step"))").foregroundStyle(Color.mute) }
-        Meter(value: g.progress, done: g.state == "done")
-        if let m, m.log.count > 1 { chart(m, g.by).padding(.top, 8) }
-        Text([g.state == "done" ? "You got there." : g.by > 0 ? "Due \(Words.date(g.by))." : "", m != nil ? "\(g.finished) of \(Words.count(g.steps, "step")) finished." : "", g.proved > 0 ? "Docket saw the work behind \(g.proved)." : ""].filter { !$0.isEmpty }.joined(separator: " ")).font(.footnote).foregroundStyle(Color.mute)
-        if let m, g.state == "on" { HStack(spacing: 10) { TextField("\(m.what.prefix(1).uppercased() + m.what.dropFirst()) now", text: $number).keyboardType(.decimalPad).focused($typing).padding(.horizontal, 16).frame(height: 40).background(Color.panel, in: .capsule); Button("Update") { let n = number; run("number", n) { number = ""; typing = false } }.buttonStyle(Chip(on: true)).disabled(number.isEmpty).opacity(number.isEmpty ? 0.45 : 1) } }
+        let r = mac.state?.result(g.id), sum = [m != nil && g.steps > 0 ? "\(g.finished) of \(Words.count(g.steps, "step")) finished." : "", g.proved > 0 ? "Docket saw the work behind \(g.proved)." : ""].filter { !$0.isEmpty }.joined(separator: " ")
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) { Text(Words.num(m?.now ?? Double(g.finished))).font(.system(size: 46, weight: .bold)).tracking(-1.5).monospacedDigit().foregroundStyle(Color.ink).contentTransition(.numericText()); Text("of \(Words.num(m?.target ?? Double(g.steps))) \(m?.what ?? "steps")").foregroundStyle(Color.mute) }.accessibilityElement(children: .combine)
+            if g.state == "done" { Text("You got there.").fontWeight(.semibold).foregroundStyle(Color.good) } else if let r { HStack { if r.moved { Text("\(r.today) today").fontWeight(.semibold).foregroundStyle(Color.good) }; Text(r.left).foregroundStyle(Color.mute) }.lineLimit(1).minimumScaleFactor(0.8) }
+        }.font(.subheadline)
+        if g.trail != nil { Road(goal: g, up: r?.moved == true).padding(.top, 4) } else { Meter(value: g.progress, done: g.state == "done") }
+        if !sum.isEmpty { Text(sum).font(.footnote).foregroundStyle(Color.mute) }
+        if let m, g.state == "on" { HStack(spacing: 10) { TextField("\(m.what.prefix(1).uppercased() + m.what.dropFirst()) now", text: $number).keyboardType(.decimalPad).focused($typing).padding(.horizontal, 16).frame(height: 40).background(Color.panel, in: .capsule); Button("Update") { let n = number; run("number", n) { number = ""; typing = false; mac.finished += 1 } }.buttonStyle(Chip(on: true)).disabled(number.isEmpty).opacity(number.isEmpty ? 0.45 : 1) } }
         let left = steps.filter { $0.group != "done" }
-        HStack { Text("Steps").font(.footnote.weight(.semibold)).foregroundStyle(Color.mute).accessibilityAddTraits(.isHeader); Spacer(); if !left.isEmpty { Way() } }.padding(.top, 8)
-        if way == "cards", !left.isEmpty { Deck(cards: left.map { card(g, $0) }, open: open).padding(.horizontal, -20) } else { VStack(spacing: 0) { ForEach(steps) { t in Button { open(t.key) } label: { StepRow(mark: t.dueNow ? "due" : t.group, text: t.title, claude: t.who == "claude" && t.group != "done", more: t.group == "done" ? (t.proof.flatMap { $0.isEmpty ? nil : $0 } ?? "Done") : t.job != nil ? t.why : t.check ?? "", time: t.group == "done" ? "" : t.due.map { Words.day($0) } ?? "", quiet: t.group == "done") }.buttonStyle(.plain) } } }
+        HStack { Text("The path").font(.footnote.weight(.semibold)).foregroundStyle(Color.mute).accessibilityAddTraits(.isHeader); Spacer(); if !left.isEmpty { Way() } }.padding(.top, 8)
+        if way == "cards", !left.isEmpty { Deck(cards: left.map { card(g, $0) }, open: open).padding(.horizontal, -20) } else { path(g, steps) }
         if g.text != g.title { Text("In your words").font(.footnote.weight(.semibold)).foregroundStyle(Color.mute).padding(.top, 8); Text(g.text).foregroundStyle(Color.mute) }
     }
-    private func chart(_ m: Goal.Measure, _ by: Double) -> some View {
-        let low = min(m.start, m.log.map(\.n).min() ?? 0), day = { (ms: Double) in Date(timeIntervalSince1970: ms / 1000) }
-        return Chart {
-            RuleMark(y: .value("Goal", m.target)).foregroundStyle(Color.faint.opacity(0.6)).lineStyle(.init(lineWidth: 1, dash: [3, 4])).annotation(position: .top, alignment: .leading, spacing: 3) { Text("Goal \(Words.num(m.target))").font(.caption).foregroundStyle(Color.faint) }
-            ForEach(m.log, id: \.at) { p in
-                AreaMark(x: .value("Day", day(p.at)), yStart: .value("Start", low), yEnd: .value(m.what, p.n)).foregroundStyle(LinearGradient(colors: [Color.g1.opacity(0.28), .clear], startPoint: .top, endPoint: .bottom))
-                LineMark(x: .value("Day", day(p.at)), y: .value(m.what, p.n)).foregroundStyle(Color.g1).lineStyle(.init(lineWidth: 2, lineCap: .round, lineJoin: .round))
+    /// The steps on the same line Today uses: what's behind you, the one to do now, and the goal at the end.
+    @ViewBuilder private func path(_ g: Goal, _ steps: [Item]) -> some View {
+        let did = steps.filter { $0.group == "done" }.sorted { $0.at < $1.at }, open1 = steps.filter { $0.group != "done" }, set = Set((mac.state?.loop?.picks ?? []).filter { $0.state != "open" }.map(\.key)), tonight = (Words.start(.now).timeIntervalSince1970 + 86400) * 1000
+        let cur = g.state == "on" ? open1.first { $0.isOpen && !set.contains($0.key) && $0.who != "claude" && !($0.every != nil && ($0.due ?? 0) >= tonight) } : nil, n = max(g.finished, did.count)
+        VStack(spacing: 0) {
+            if n > 0 { Button { withAnimation(.snappy) { past.toggle() } } label: { HStack(spacing: 12) { Ring(group: "done"); Text("\(Words.count(n, "step")) finished").font(.callout.weight(.medium)).foregroundStyle(Color.ink); Spacer(); if !did.isEmpty { Turn(on: past) } }.frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).disabled(did.isEmpty).accessibilityValue(past ? "Open" : "Closed").strand(nil, true) }
+            if past { ForEach(did) { i in Button { open(i.key) } label: { StepRow(mark: "done", text: i.title, more: i.proof ?? "", quiet: true, line: false) }.buttonStyle(.plain).strand(true, true) } }
+            ForEach(Array(open1.enumerated()), id: \.element.key) { k, i in
+                let before = k > 0 ? Optional(false) : n > 0 ? Optional(true) : nil
+                if i.key == cur?.key { Focus(mac: mac, item: i, open: open, pick: mac.state?.pick(i.key) ?? .init(slot: "", key: i.key, title: i.title, state: "open"), leads: false).padding(.vertical, 12).strand(before, false, card: true) }
+                else if let p = mac.state?.pick(i.key), p.state != "open" { Settled(mac: mac, pick: p, item: i, open: open).strand(before, false) }
+                else { Button { open(i.key) } label: { StepRow(mark: i.dueNow ? "due" : i.group, text: i.title, claude: i.who == "claude", more: i.job != nil ? i.why : i.check ?? "", time: i.due.map { Words.day($0) } ?? "", line: false) }.buttonStyle(.plain).strand(before, false) }
             }
-            if let p = m.log.last { PointMark(x: .value("Day", day(p.at)), y: .value(m.what, p.n)).foregroundStyle(Color.g1).symbolSize(70) }
-        }.chartYScale(domain: min(low, m.target)...max(m.target, m.now)).chartYAxis(.hidden).chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated).day()).foregroundStyle(Color.faint) } }.frame(height: 96)
+            Still(mark: g.state == "done" ? "done" : "eve", title: g.state == "done" ? "You got there" : "\(Words.num(g.measure?.target ?? Double(g.steps))) \(g.measure?.what ?? "steps")", note: g.state == "done" ? Words.date(g.at) : g.by > 0 ? "By \(Words.date(g.by))" : "No date").strand(open1.isEmpty && n > 0, nil)
+        }
     }
     private func bar(_ g: Goal) -> some View {
         HStack(spacing: 10) {
@@ -104,12 +111,12 @@ struct GoalPage: View {
     private func run(_ a: String, _ v: String = "", _ then: @escaping () -> Void) { guard !busy else { return }; busy = true; Task { if await mac.act(key, a, v) { then() }; busy = false } }
 }
 struct StepRow: View {
-    var mark: String; var text: String; var claude = false; var more = ""; var time = ""; var quiet = false
+    var mark: String; var text: String; var claude = false; var more = ""; var time = ""; var quiet = false; /** On a path the line between the circles does the separating. */ var line = true
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Ring(group: mark).padding(.top, 1)
+        HStack(alignment: line ? .top : .center, spacing: line ? 14 : 12) {
+            Ring(group: mark).padding(.top, line ? 1 : 0)
             VStack(alignment: .leading, spacing: 3) { Text(text).foregroundStyle(quiet ? Color.mute : .ink); if claude { Label("Claude can do this", systemImage: "sparkles").labelStyle(Tight()).font(.footnote).foregroundStyle(Color.blue) }; if !more.isEmpty { Text(more).font(.footnote).foregroundStyle(Color.mute) } }.multilineTextAlignment(.leading)
             Spacer(minLength: 0); if !time.isEmpty { Text(time).font(.footnote).foregroundStyle(mark == "due" ? Color.dawn : .faint) }
-        }.font(.callout).padding(.vertical, 10).contentShape(.rect).overlay(alignment: .bottom) { Color.line.frame(height: 0.5).padding(.leading, 32) }.accessibilityElement(children: .combine)
+        }.font(.callout).padding(.vertical, 10).contentShape(.rect).frame(minHeight: line ? nil : 48).overlay(alignment: .bottom) { if line { Color.line.frame(height: 0.5).padding(.leading, 32) } }.accessibilityElement(children: .combine)
     }
 }

@@ -30,7 +30,8 @@ extension ListState {
         } else if let n = items.firstIndex(where: { $0.key == e.body["key"] }) {
             let v = e.body["value"] ?? ""
             if e.body["action"] == "done" { if let every = items[n].every, let due = items[n].due { items[n].due = Reader.next(due, every, now: now); items[n].group = "next"; items[n].why = "" } else { items[n].group = "done"; items[n].at = now; items[n].why = "" } }
-            else if e.body["action"] == "when" { let p = v.dropFirst().split(separator: " "); items[n].due = p.first.flatMap { Double($0) }; if v.isEmpty || p.last == "once" { items[n].every = nil } else if p.count == 2 { items[n].every = String(p[1]) }; items[n].group = "next"; items[n].why = "" }
+            if let k = loop?.picks.firstIndex(where: { $0.key == e.body["key"] }) { let at = Double(v.dropFirst().split(separator: " ").first ?? "") ?? .infinity; loop!.picks[k].state = e.body["action"] == "done" ? "done" : at >= Words.bucket(now) + 86_400_000 ? "moved" : "open" }
+            if e.body["action"] == "when" { let p = v.dropFirst().split(separator: " "); items[n].due = p.first.flatMap { Double($0) }; if v.isEmpty || p.last == "once" { items[n].every = nil } else if p.count == 2 { items[n].every = String(p[1]) }; items[n].group = "next"; items[n].why = "" }
         }
     }
 }

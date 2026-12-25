@@ -5,7 +5,7 @@ extension Color {
     static func duo(_ d: Int, _ l: Int, _ da: Double = 1, _ la: Double = 1) -> Color { Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(d, da) : UIColor(l, la) }) }
     static let bg = duo(0x111118, 0xffffff), panel = duo(0x22222d, 0xf4f5f9), up = duo(0x2a2a37, 0xeceef5), line = duo(0xededfa, 0x1e1e3c, 0.1, 0.1), track = duo(0xededfa, 0x1e1e3c, 0.11, 0.09)
     static let ink = duo(0xf0f0f6, 0x1c1c28), mute = duo(0xb3b5c6, 0x50515f), faint = duo(0x9496a8, 0x666778), blue = duo(0x9aa7ff, 0x4354d6), action = duo(0x5266eb, 0x5266eb), g1 = duo(0x7486ff, 0x5266eb), g2 = duo(0xb9a4ff, 0x9d86f0)
-    static let dawn = duo(0xf5b45c, 0x9a5200), dot = duo(0xf0a23c, 0xec920f), good = duo(0x4fc98a, 0x17824d), bad = duo(0xff7d75, 0xc6302a)
+    static let dawn = duo(0xf5b45c, 0x9a5200), dot = duo(0xf0a23c, 0xec920f), good = duo(0x4fc98a, 0x17824d), bad = duo(0xff7d75, 0xc6302a), mint1 = Color(hex: "#86f0b6")
     static func area(_ a: String) -> Color { ["Code": duo(0x7c8dff, 0x5266eb), "Business": duo(0xe79a3c, 0xc87a14), "Money": duo(0x43b581, 0x23905f), "Health": duo(0xf0637c, 0xdc4360), "Home": duo(0x4fa9d8, 0x2a87b8), "People": duo(0xd077d8, 0xb155ba), "Learning": duo(0xa884f5, 0x8560d8)][a] ?? faint }
     init(hex: String) { self.init(UIColor(Int(hex.dropFirst(), radix: 16) ?? 0x83849a)) }
 }
@@ -33,9 +33,11 @@ extension String {
     /// The symbol for one of the areas.
     var areaIcon: String { ["Code": "chevron.left.forwardslash.chevron.right", "Business": "briefcase.fill", "Money": "creditcard.fill", "Health": "heart.fill", "Home": "house.fill", "People": "person.2.fill", "Learning": "book.fill"][self] ?? "circle" }
 }
+/// How far a goal is. What today added is green, the same everywhere a goal shows up.
 struct Meter: View {
-    var value: Double; var done = false
-    var body: some View { GeometryReader { g in Capsule().fill(Color.track).overlay(alignment: .leading) { Capsule().fill(done ? AnyShapeStyle(Color.good) : AnyShapeStyle(LinearGradient(colors: [.g1, .g2], startPoint: .leading, endPoint: .trailing))).frame(width: value > 0 ? max(6, g.size.width * min(1, value)) : 0) } }.frame(height: 4).animation(.spring(duration: 0.8, bounce: 0.15), value: value).accessibilityHidden(true) }
+    var value: Double; var done = false; var from: Double? = nil; var card = false
+    var body: some View { GeometryReader { g in let w = { (v: Double) in v > 0 ? max(6, g.size.width * min(1, v)) : 0 }, was = min(from ?? value, value), fill = card ? AnyShapeStyle(.white) : done ? AnyShapeStyle(Color.good) : AnyShapeStyle(LinearGradient(colors: [.g1, .g2], startPoint: .leading, endPoint: .trailing))
+        Capsule().fill(card ? AnyShapeStyle(.white.opacity(0.24)) : AnyShapeStyle(Color.track)).overlay(alignment: .leading) { if was < value { Capsule().fill(card ? Color.mint1 : .good).frame(width: w(value)) } }.overlay(alignment: .leading) { Capsule().fill(fill).frame(width: w(was)) } }.frame(height: 4).animation(.spring(duration: 0.8, bounce: 0.15), value: value).accessibilityHidden(true) }
 }
 /// Finished today, out of what today holds.
 struct DayRing: View {
@@ -57,6 +59,9 @@ struct Ring: View {
             case "done": Circle().fill(Color.good); Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.bg)
             case "pick": Circle().fill(Color.action); Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
             case "due": Circle().stroke(Color.mute, lineWidth: 2)
+            case "some": Circle().stroke(Color.good, lineWidth: 2); Circle().trim(from: 0.25, to: 0.75).fill(Color.good).padding(4)
+            case "moved": Circle().stroke(Color.faint, lineWidth: 1.6); Image(systemName: "arrow.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.mute)
+            case "eve": Circle().stroke(Color.faint, style: .init(lineWidth: 1.6, dash: [2.6, 3.2]))
             default: Circle().stroke(Color.faint, lineWidth: 1.6)
             }
         }.frame(width: 18, height: 18).accessibilityHidden(true)

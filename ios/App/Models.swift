@@ -5,7 +5,7 @@ struct Item: Codable, Hashable, Identifiable {
     var key: String, kind: String, group: String, title: String, project: String, why: String, at: Double
     var quote: String?, ask: String?, branch: String?, links: [Link]?, note: String?, started: Bool?, session: String?, job: Job?, issue: Issue?, mail: Mail?
     /// When it comes back to you, how often, which part of your life it's in, the goal it's a step of, who does it, and what proves it's done.
-    var due: Double?, every: String?, area: String?, goal: GoalLink?, who: String?, check: String?, proof: String?, number: String?
+    var due: Double?, every: String?, area: String?, goal: GoalLink?, who: String?, check: String?, proof: String?, number: String?, prep: Prep?
     var id: String { key }
     var isIssue: Bool { kind == "issue" && links == nil }
     var isOpen: Bool { kind == "task" && job == nil && (group == "next" || group == "need") }
@@ -15,12 +15,26 @@ struct Item: Codable, Hashable, Identifiable {
     var isDesk: Bool { kind == "task" && project.isEmpty && area != "Code" }
     var dueNow: Bool { isOpen && group == "need" }
 }
+/// What Claude got ready, so starting is easy.
+struct Prep: Codable, Hashable { struct Card: Codable, Hashable { var front: String; var back: String }; var day: String, state: String, small: String, minutes: Double, finishes: Bool, cards: [Card], text: String, why: String; var ready: Bool { state == "ready" } }
+/// Today as a loop: three things, then a minute in the evening. Worked out on the Mac.
+struct Loop: Codable, Hashable {
+    struct Pick: Codable, Hashable { var slot: String, key: String, title: String, state: String; var good: Bool { state == "done" || state == "some" } }
+    struct Number: Codable, Hashable { var goal: String, title: String, what: String, now: Double, target: Double }
+    struct Showed: Codable, Hashable { var day: String; var on: Bool }
+    struct Next: Codable, Hashable { var title: String; var minutes: Double }
+    var day: String, picks: [Pick], hour: Double, at: Double, open: Bool, closed: Bool, number: Number?, week: [Showed], next: Next?, results: [Moved]
+}
+/// What today did for one goal, in your own numbers.
+struct Moved: Codable, Hashable, Identifiable { var goal: String, title: String, before: Double, after: Double, now: String, today: String, moved: Bool, left: String, on: Bool; var id: String { goal } }
 struct GoalLink: Codable, Hashable { var id: String; var title: String }
 struct Step: Codable, Hashable { var text: String; var who: String; var due: Double; var done: String; var every: String?; var project: String; /** The task it became, when it was started before the rest. */ var task: String? }
 struct Goal: Codable, Hashable, Identifiable {
     struct Point: Codable, Hashable { var at: Double; var n: Double }
     struct Measure: Codable, Hashable { var what: String; var start: Double; var target: Double; var now: Double; var log: [Point] }
-    var id: String, title: String, text: String, area: String, by: Double, state: String, why: String, note: String, draft: [Step], at: Double, measure: Measure?, progress: Double, steps: Int, finished: Int, proved: Int, late: Int, next: String, keys: [String]
+    var id: String, title: String, text: String, area: String, by: Double, state: String, why: String, note: String, draft: [Step], at: Double, measure: Measure?, progress: Double, steps: Int, finished: Int, proved: Int, late: Int, next: String, keys: [String], trail: Trail?
+    /// Every number so far, and where it's going.
+    struct Trail: Codable, Hashable { var from: Double, start: Double, target: Double, log: [Point] }
     var key: String { "goal:" + id }
 }
 /// The email a task came from.
@@ -50,10 +64,15 @@ struct Project: Codable, Hashable { var name: String; var color: String; var giv
 struct Source: Codable, Hashable { var ok: Bool; var note: String }
 struct Gone: Codable, Hashable, Identifiable { var key: String, title: String, at: Double, goal: Bool, steps: Int; var id: String { key } }
 struct ListState: Codable, Equatable {
-    var now: Double, items: [Item], runs: [Run], projects: [Project], sources: [String: Source], goals: [Goal]?, areas: [String]?, auto: Bool?, day: Day?, gone: [Gone]?
+    var now: Double, items: [Item], runs: [Run], projects: [Project], sources: [String: Source], goals: [Goal]?, areas: [String]?, auto: Bool?, day: Day?, gone: [Gone]?, loop: Loop?
+    func result(_ goal: String) -> Moved? { loop?.results.first { $0.goal == goal } }
+    func pick(_ key: String) -> Loop.Pick? { loop?.picks.first { $0.key == key } }
     func group(_ g: String) -> [Item] { items.filter { $0.group == g } }
     /// The list as it stands at `now`, for a phone that can't see the Mac: what came due since then needs you.
-    func fresh(_ now: Double) -> ListState { var s = self; s.now = now; for n in s.items.indices where s.items[n].isOpen && s.items[n].group == "next" && (s.items[n].due ?? .infinity) <= now { s.items[n].group = "need"; s.items[n].why = "Due now" }; return s }
+    func fresh(_ now: Double) -> ListState { var s = self; s.now = now; for n in s.items.indices where s.items[n].isOpen && s.items[n].group == "next" && (s.items[n].due ?? .infinity) <= now { s.items[n].group = "need"; s.items[n].why = "Due now" }
+        // The evening opens here too. A new day waits for the Mac, which is the one that picks.
+        if let l = s.loop { if l.day != Words.iso(Words.start(Date(timeIntervalSince1970: now / 1000))) { s.loop = nil; s.items.removeAll { $0.key == "day:close" } } else if l.at > 0, l.at <= now, !l.closed, !l.picks.isEmpty { s.loop!.open = true } }
+        return s }
 }
 struct Reply: Codable { var state: ListState?; var error: String?; var key: String?; var said: String?; var note: String?; var files: [Diff]?; var task: Added?; var goal: String? }
 struct Added: Codable { var id: String; var project: String }
@@ -72,6 +91,10 @@ enum Words {
     static func short(_ s: String) -> String { s.contains(where: \.isLetter) ? s.replacingOccurrences(of: ":00", with: "") : s }
     /// Your day starts at 5 AM, as on the Mac.
     static func start(_ d: Date, _ c: Calendar = .current) -> Date { let e = c.component(.hour, from: d) < 5 ? c.date(byAdding: .day, value: -1, to: d)! : d; return c.date(bySettingHour: 5, minute: 0, second: 0, of: e)! }
+    static func iso(_ d: Date, _ c: Calendar = .current) -> String { let p = c.dateComponents([.year, .month, .day], from: d); return String(format: "%04d-%02d-%02d", p.year!, p.month!, p.day!) }
+    /// The start of the day a moment belongs to, in the same milliseconds.
+    static func bucket(_ ms: Double) -> Double { start(Date(timeIntervalSince1970: ms / 1000)).timeIntervalSince1970 * 1000 }
+    static let small = ["No", "One", "Two", "Three"]
     static func day(_ ms: Double, now: Date = .now, _ c: Calendar = .current) -> String {
         let d = Date(timeIntervalSince1970: ms / 1000), n = c.dateComponents([.day], from: c.startOfDay(for: start(now, c)), to: c.startOfDay(for: start(d, c))).day ?? 0
         return n == 0 ? "Today" : n == 1 ? "Tomorrow" : n == -1 ? "Yesterday" : n > 1 && n < 7 ? d.formatted(.dateTime.weekday(.wide)) : date(ms)

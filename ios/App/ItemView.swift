@@ -12,6 +12,7 @@ struct ItemView: View {
                 if i.kind == "task", i.group != "done" { TextField("Task", text: $text, axis: .vertical).font(.ui(24, "Medium", .title2)).foregroundStyle(Color.ink).focused($editing).onAppear { text = i.title }.onChange(of: editing) { _, on in if !on { Task { await save(i) } } } }
                 else { Text(i.title).font(.ui(24, "Medium", .title2)).tracking(-0.3).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader) }
                 if let m = i.mail { if !m.want.isEmpty { Text(m.want).foregroundStyle(Color.ink) }; link(Link(label: m.subject, note: "From \(m.from)", url: m.url)) }
+                if ReadyBlock.fits(i) { ReadyBlock(mac: mac, item: i) }
                 if i.dueNow { due(i) }
                 if let g = i.goal { Button { open("goal:" + g.id) } label: { HStack(spacing: 12) { Image(systemName: "target").foregroundStyle(Color.g2); VStack(alignment: .leading, spacing: 2) { Text(g.title).foregroundStyle(Color.ink); if let c = i.check, !c.isEmpty { Text("Finished when: \(c)").font(.footnote).foregroundStyle(Color.mute) } }; Spacer(minLength: 0); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.faint) }.multilineTextAlignment(.leading).contentShape(.rect) }.buttonStyle(.plain).padding(.vertical, 4) }
                 if i.isOpen { plans(i) }
@@ -56,7 +57,7 @@ struct ItemView: View {
     }
     private func bar(_ i: Item) -> some View {
         HStack(spacing: 10) {
-            if i.group == "done" { Button("Bring back") { run { await mac.act(i.key, "undo") } }.buttonStyle(Main()) } else {
+            if i.group == "done" { Button("Bring back") { run { await mac.act(i.key, "undo") } }.buttonStyle(Main()) } else if ReadyBlock.fits(i), i.prep?.ready == true, i.prep?.finishes == false, let p = mac.state?.pick(i.key), p.state == "open", p.slot != "claude" { Button("I did my part") { run { await mac.part(i); dismiss() } }.buttonStyle(Main()); Button("All of it") { run { await mac.done(i); dismiss() } }.buttonStyle(Main(strong: false)) } else {
                 if i.group != "work", i.number == nil { Button(i.isIssue ? "Hide here" : "Mark done") { run { await mac.done(i); dismiss() } }.buttonStyle(Main(strong: (i.kind == "session" && i.session == "") || i.mail == nil && ((i.dueNow && i.who != "claude") || (i.isOpen && !i.canGive)))) }
                 if i.kind == "session" { if i.session != "" { Button("Open on Mac") { run { if await mac.act(i.key, "open") { mac.say("It's open on your Mac.") } } }.buttonStyle(Main()) } } else if i.canGive, can(i) { Button("Give to an agent") { run { await save(i); if await mac.act(i.key, "give", give(i).map(to) ?? "") { mac.given += 1; mac.say("An agent has it."); if i.isIssue { dismiss() } } } }.buttonStyle(Main(strong: !i.dueNow || i.who == "claude")) } else if let m = i.mail, i.isOpen { Button("Reply in Gmail") { if let u = URL(string: m.url), u.scheme == "https" { openURL(u) } }.buttonStyle(Main(strong: true)) } else if i.canGive || !i.isOpen { Button("Start on Mac") { start(i) }.buttonStyle(Main()) }
             }

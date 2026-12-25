@@ -6,7 +6,9 @@ A to-do list for people who work with Claude Code. Your reminders, your goals an
 
 **[Watch it with sound](https://jmenzies722.github.io/docket/)** (33 seconds). The tasks are made up, and a stand-in plays the agents, so they finish much faster than real ones.
 
-- **One thing at a time.** Today shows the next thing to do, and the rest waits.
+- **Three things a day.** One step toward a goal, one piece of work, and one thing Claude finished for you to approve. The rest waits.
+- **A small start.** Ask, and Claude gets a step ready so your part takes about ten minutes.
+- **A one-minute evening.** Say what you did and log your number. A missed day costs nothing: the step comes back smaller.
 - **Type it the way you'd say it.** "Call the bank tomorrow 9am" sets the reminder.
 - **Hand it off.** Give a task to a Claude Code agent. It works in its own copy of your project.
 - **See where it is.** Every agent shows its stage: reading, making, checking, or your turn. The Agents page lists what each one did, and any question it has for you.

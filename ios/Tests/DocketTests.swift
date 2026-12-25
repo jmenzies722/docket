@@ -86,4 +86,40 @@ final class Stub: URLProtocol {
         let i = try JSONDecoder().decode(Item.self, from: Data(#"{"key":"task:a","kind":"task","group":"next","title":"Reply to Dana","project":"","why":"From Dana Reyes","at":1,"mail":{"from":"Dana Reyes","subject":"Venue dates","url":"https://mail.google.com/mail/#all/a","want":"Two dates"}}"#.utf8))
         XCTAssertEqual(i.mail?.from, "Dana Reyes"); XCTAssertTrue(i.canFinish); XCTAssertFalse(i.canGive, "an agent never gets someone else's email")
     }
+    // MARK: the daily loop
+    private func day(_ items: [String], _ loop: String, now: Double, goals: String = "") throws -> ListState { try JSONDecoder().decode(ListState.self, from: Data("{\"now\":\(now),\"items\":[\(items.joined(separator: ","))],\"runs\":[],\"projects\":[],\"sources\":{},\"goals\":[\(goals)],\"loop\":\(loop)}".utf8)) }
+    private func loop(_ picks: [(String, String, String)], at: Double = 0, open: Bool = false, closed: Bool = false, day: String = "2026-12-24") -> String { "{\"day\":\"\(day)\",\"picks\":[\(picks.map { "{\"slot\":\"\($0.0)\",\"key\":\"\($0.1)\",\"title\":\"T\",\"state\":\"\($0.2)\"}" }.joined(separator: ","))],\"hour\":20,\"at\":\(at),\"open\":\(open),\"closed\":\(closed),\"week\":[{\"day\":\"2026-12-24\",\"on\":true}],\"results\":[{\"goal\":\"g\",\"title\":\"G\",\"before\":0.5,\"after\":0.6,\"now\":\"6 of 10\",\"today\":\"Up 1\",\"moved\":true,\"left\":\"4 to go\",\"on\":true}]}" }
+    private let three = [("goal", "task:a", "open"), ("work", "task:b", "open"), ("claude", "task:c", "open")]
+    func testTodayIsThreeThingsAndTheCardMovesDown() throws {
+        let now = ms("2026-12-24 10:00"), items = [item("task:a", "task", "next"), item("task:b", "task", "next"), item("task:c", "task", "work")], s = try day(items, loop(three, at: now + 1), now: now), find = { (p: Loop.Pick) in s.items.first { $0.key == p.key } }
+        XCTAssertEqual(Thread3.now(s.loop!, find)?.key, "task:a"); XCTAssertEqual(Thread3.title(s.loop!, find), "Two to go.", "one is still being worked on"); XCTAssertEqual(s.result("g")?.after, 0.6)
+        var l = s.loop!; l.picks[0].state = "some"; XCTAssertEqual(Thread3.now(l, find)?.key, "task:b"); l.picks[1].state = "done"; XCTAssertNil(Thread3.now(l, find)); XCTAssertEqual(Thread3.title(l, find), "Today is settled."); XCTAssertEqual(SumCard.said(l), "Two of three done.")
+        l.picks[0].state = "moved"; l.picks[1].state = "moved"; XCTAssertEqual(SumCard.said(l), "Nothing today, and that's fine."); l.closed = true; XCTAssertEqual(Thread3.title(l, find), "That's today done.")
+    }
+    func testTheEveningOpensOnThePhoneAndANewDayWaitsForTheMac() throws {
+        let now = ms("2026-12-24 19:00"), at = now + 3_600_000, s = try day([item("task:a", "task", "next"), item("day:close", "day", "need")], loop([("goal", "task:a", "open")], at: at), now: now)
+        XCTAssertFalse(s.fresh(now).loop!.open); XCTAssertTrue(s.fresh(at + 1).loop!.open); XCTAssertTrue(s.shown("need", nil).isEmpty, "the evening question is on the line, not in the list")
+        let next = s.fresh(ms("2026-12-25 08:00")); XCTAssertNil(next.loop); XCTAssertFalse(next.items.contains { $0.key == "day:close" }); XCTAssertNotNil(s.fresh(ms("2026-12-25 02:00")).loop, "the day ends at 5 AM")
+    }
+    func testAsksEachEveningEvenWithoutTheMac() throws {
+        let now = ms("2026-12-24 10:00"), at = ms("2026-12-24 20:00"), rings = { (l: String) in try Bell.rings(self.day([self.item("task:a", "task", "next")], l, now: now), now: now).map(\.at) }
+        XCTAssertEqual(try rings(loop([("goal", "task:a", "open")], at: at)).prefix(2), [at, ms("2026-12-25 20:00")]); XCTAssertEqual(try rings(loop([("goal", "task:a", "done")], at: at, closed: true)).first, ms("2026-12-25 20:00"), "not again tonight"); XCTAssertEqual(try rings(loop([("goal", "task:a", "open")], at: 0)), [], "switched off")
+    }
+    func testAnswersAwayFromTheMacMoveTheLine() throws {
+        let now = ms("2026-12-24 10:00"); var s = try day([item("task:a", "task", "next"), item("task:b", "task", "next")], loop(three), now: now)
+        s.apply(Errand(path: "/api/act", body: ["key": "task:a", "action": "done", "value": ""]), now: now); s.apply(Errand(path: "/api/act", body: ["key": "task:b", "action": "when", "value": "@\(Int(ms("2026-12-25 09:00")))"]), now: now); XCTAssertEqual(s.loop?.picks.map(\.state), ["done", "moved", "open"])
+        s.apply(Errand(path: "/api/act", body: ["key": "task:b", "action": "when", "value": "@\(Int(now + 3_600_000))"]), now: now); XCTAssertEqual(s.loop?.picks[1].state, "open", "later today is still today")
+    }
+    func testAPartCountsAndCanBeTakenBack() async throws {
+        nonisolated(unsafe) var sent: [String] = []; Stub.answer = { sent.append(self.body($0)); return (200, "{}") }; let m = mac(), i = try JSONDecoder().decode(Item.self, from: Data(item("task:a", "task", "next").utf8))
+        await m.part(i); XCTAssertTrue(sent.last!.contains(#""action":"some""#) && sent.last!.contains("day:close")); XCTAssertEqual(m.lastPart, "task:a"); await m.undo(); XCTAssertTrue(sent.last!.contains(#""action":"back""#)); XCTAssertNil(m.lastPart)
+    }
+    func testTheWeekByDayAndByWho() throws {
+        let now = ms("2026-12-24 20:00"), kept = #","job":{"state":"kept","lands":"local","branch":"","since":1,"plan":[],"steps":[],"summary":"","options":[],"checks":[],"files":[],"careful":[],"tree":"","unsaved":0}"#, one = { (k: String, at: String, more: String) in self.item(k, "task", "done", more).replacingOccurrences(of: #""at":1"#, with: "\"at\":\(self.ms(at))") }
+        let goal = "{\"id\":\"g\",\"title\":\"G\",\"text\":\"t\",\"area\":\"\",\"by\":\(now + 864_000_000),\"state\":\"on\",\"why\":\"\",\"note\":\"\",\"draft\":[],\"at\":1,\"progress\":0.5,\"steps\":4,\"finished\":2,\"proved\":0,\"late\":0,\"next\":\"\",\"keys\":[],\"trail\":{\"from\":\(ms("2026-12-10 08:00")),\"start\":0,\"target\":4,\"log\":[{\"at\":\(ms("2026-12-12 08:00")),\"n\":1},{\"at\":\(ms("2026-12-23 09:00")),\"n\":2}]}}"
+        let s = try day([one("task:a", "2026-12-24 09:00", ""), one("task:b", "2026-12-24 02:00", kept), one("task:c", "2026-12-23 09:00", #","goal":{"id":"g","title":"G"}"#)], loop([]), now: now, goals: goal), all = s.items, d23 = Words.bucket(ms("2026-12-23 12:00")), p = Past(all, s.goals!, day: nil, by: "", now: now)
+        XCTAssertEqual(p.bars.count, 7); XCTAssertEqual(p.bars[6], .init(day: Words.bucket(now), you: 1, claude: 0)); XCTAssertEqual(p.bars[5].claude, 1, "2 AM still belongs to the day before"); XCTAssertEqual(p.show.map(\.key), ["task:a", "task:b", "task:c"]); XCTAssertEqual(p.moved, [.init(goal: "g", title: "G", what: "steps", from: 1, to: 2)])
+        XCTAssertEqual(Past(all, s.goals!, day: d23, by: "claude", now: now).show.map(\.key), ["task:b"]); XCTAssertEqual(Past(all, s.goals!, day: nil, by: "g", now: now).show.map(\.key), ["task:c"]); XCTAssertTrue(Past(all, s.goals!, day: Words.bucket(now), by: "", now: now).moved.isEmpty)
+        let w = Way1(s.goals![0], now: now); XCTAssertEqual(w.points.count, 4); XCTAssertEqual(w.points[0].x, 0); XCTAssertEqual(w.points[0].y, 0.92, accuracy: 0.001); XCTAssertEqual(w.last.y, 0.5, accuracy: 0.001); XCTAssertEqual(w.aim?.y ?? 1, 0.08, accuracy: 0.001)
+    }
 }

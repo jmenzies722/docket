@@ -25,7 +25,7 @@ final class Pin: NSObject, URLSessionDelegate, @unchecked Sendable {
     var state: ListState?
     var trouble: String?
     var toast: String?
-    var lastDone: String?; var lastGone: String?
+    var lastDone: String?; var lastGone: String?; /** A part of a step you just said you did. */ var lastPart: String?
     /// The one to show, when a notification was tapped.
     var opened: String?
     var waiting: Int { errands.count }
@@ -70,7 +70,7 @@ final class Pin: NSObject, URLSessionDelegate, @unchecked Sendable {
     func look() async {
         guard connected, !sending else { return }
         do { try await flush(); show(try JSONDecoder().decode(ListState.self, from: try await ask("/api/state"))); trouble = nil }
-        catch is CancellationError {} catch { trouble = error.localizedDescription; if let s = state?.fresh(Self.now), s.items != state?.items { show(s) } }
+        catch is CancellationError {} catch { trouble = error.localizedDescription; if let s = state?.fresh(Self.now), s.items != state?.items || s.loop != state?.loop { show(s) } }
     }
     private func show(_ s: ListState) { var a = s, b = state; a.now = 0; b?.now = 0; guard a != b else { return }; withAnimation(.snappy) { state = s }; keep(); arrived(s) }
     /// Tells the Mac what you did while it was out of reach. If it says no to one, you hear why and the rest still go.
@@ -108,12 +108,16 @@ final class Pin: NSObject, URLSessionDelegate, @unchecked Sendable {
     private func send(_ path: String, _ body: [String: String]) async -> Reply? {
         do { try await flush(); return try await reply(path, body) } catch is CancellationError { return nil } catch let t as Trouble where t.away { say("This one needs your Mac. \(t.text)"); return nil } catch { say(error.localizedDescription); return nil }
     }
-    func done(_ i: Item) async { if await finish(i.key, seen: i.due) { lastGone = nil; lastDone = i.key; finished += 1; say(i.isIssue ? "Hidden here. It's still open in Linear." : i.every != nil ? "Done until next time." : "Done.") } }
+    func done(_ i: Item) async { if await finish(i.key, seen: i.due) { lastGone = nil; lastPart = nil; lastDone = i.key; finished += 1; say(i.isIssue ? "Hidden here. It's still open in Linear." : i.every != nil ? "Done until next time." : "Done.") } }
     func linear(_ i: Item) async -> Bool { guard await act(i.key, "linear") else { return false }; lastDone = i.key; finished += 1; say("Marked done in Linear."); return true }
-    func delete(_ key: String) async -> Bool { guard await act(key, "delete") else { return false }; lastDone = nil; lastGone = key; say("Deleted."); return true }
+    func delete(_ key: String) async -> Bool { guard await act(key, "delete") else { return false }; lastDone = nil; lastPart = nil; lastGone = key; say("Deleted."); return true }
     func putBack(_ key: String) async { lastGone = nil; if let r = await send("/api/act", ["key": key, "action": "restore"]) { say(r.said ?? "It's back.") } }
-    func undo() async { if let g = lastGone { return await putBack(g) }; guard let k = lastDone else { return }; lastDone = nil; if let e = errands.last, e.body["key"] == k, e.body["action"] == "done" { errands.removeLast(); if let before { show(before) }; keep(); say("It's back."); return }; if await act(k, "undo") { say("It's back.") } }
-    func say(_ s: String) { withAnimation(.snappy) { toast = s }; Task { try? await Task.sleep(for: .seconds(4)); if toast == s { withAnimation(.snappy) { toast = nil; lastDone = nil; lastGone = nil } } } }
+    /// Your three things and the evening: swap, some, back, close, open, prep and smaller.
+    @discardableResult func loop(_ a: String, _ v: String = "") async -> Bool { await act("day:close", a, v) }
+    func part(_ i: Item) async { if await loop("some", i.key) { lastDone = nil; lastGone = nil; lastPart = i.key; finished += 1; say("That counts. The next part comes back tomorrow.") } }
+    func number(_ goal: String, _ v: String) async -> Bool { guard await act("goal:" + goal, "number", v) else { return false }; finished += 1; return true }
+    func undo() async { if let p = lastPart { lastPart = nil; if await loop("back", p) { say("It's back.") }; return }; if let g = lastGone { return await putBack(g) }; guard let k = lastDone else { return }; lastDone = nil; if let e = errands.last, e.body["key"] == k, e.body["action"] == "done" { errands.removeLast(); if let before { show(before) }; keep(); say("It's back."); return }; if await act(k, "undo") { say("It's back.") } }
+    func say(_ s: String) { withAnimation(.snappy) { toast = s }; Task { try? await Task.sleep(for: .seconds(4)); if toast == s { withAnimation(.snappy) { toast = nil; lastDone = nil; lastGone = nil; lastPart = nil } } } }
     func pair(_ to: String, code: String, name: String) async throws {
         let was = (address, key, pin.known); address = to; key = nil; pin.known = nil
         do {
