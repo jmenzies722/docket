@@ -13,6 +13,8 @@ A to-do list for people who work with Claude Code. Your reminders, your goals an
 - **Hand it off.** Give a task to a Claude Code agent. It works in its own copy of your project.
 - **See where it is.** Every agent shows its stage: reading, making, checking, or your turn. The Agents page lists what each one did, and any question it has for you.
 - **Check it before it counts.** You see what changed and which checks Docket saw pass. Nothing is committed, pushed or posted until you approve it.
+- **One week, everything in it.** Your calendar, mail that waits for an answer, goal steps, to-dos and Claude's work share one timeline. Docket suggests a free time for the loose ones.
+- **Just say it.** Ask Docket anything, tell it what to change, or have it take you to the right page. Every change can be undone, and it asks before it deletes.
 - **Goals that move for a reason.** They go up when the real number moves or a step is finished.
 
 Your list is kept on your Mac, with no Docket account and no Docket server. What you give Claude goes to Claude, on your own plan.

@@ -79,11 +79,10 @@ struct AtWork: View {
     @Bindable var mac: Mac; var items: [Item]; var open: (String) -> Void
     var body: some View {
         if !items.isEmpty {
-            Head(name: "Agents", n: items.count)
-            ForEach(items.prefix(4)) { i in
+            ForEach(items.prefix(5)) { i in
                 Button { open(i.key) } label: {
                     HStack(spacing: 12) {
-                        Ring(group: i.job?.state == "waiting" ? "next" : "work")
+                        Ring(group: i.job?.state == "waiting" ? "claude" : "work")
                         VStack(alignment: .leading, spacing: 2) { Text(i.title.components(separatedBy: "\n")[0]).font(.callout.weight(.medium)).foregroundStyle(Color.ink); Text(i.job?.state == "waiting" ? i.job!.headline : i.why).font(.footnote).foregroundStyle(Color.mute).contentTransition(.opacity) }.lineLimit(1)
                         Spacer(minLength: 0); if let j = i.job, j.stage != nil { Track(job: j).frame(width: 69) }
                     }.frame(minHeight: 50).contentShape(.rect)

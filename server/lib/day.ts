@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process';
 import { areaOf, AREAS, isArea } from './areas.ts';
 import { CONFIG } from './config.ts';
 import { Oops } from './crew.ts';
-import type { Store } from './store.ts';
+import type { Store, Task } from './store.ts';
 import { think } from './think.ts';
 import type { Block, Cal, DayView, GoalView, Idea, Item, Plan } from './types.ts';
 
@@ -99,6 +99,13 @@ export class Days {
   }
   /** Free the time set aside for tasks that are gone. A block Docket put on the calendar comes off it too. */
   free(): void { const d = this.store.data, now = Date.now(), gone = d.blocks.filter((k) => k.to > now && k.state !== 'drop' && !this.store.task(k.task)); d.blocks = d.blocks.filter((k) => !gone.includes(k) || k.state === 'on' || k.state === 'add'); for (const k of gone) k.state = 'drop'; }
+  /** Set a time aside for things on your list, and put it on your calendar when it's connected. */
+  fit(value: string, long: (t: Task) => number, now = Date.now()): string {
+    const d = this.store.data, set: Block[] = []; for (const x of value.split(',')) { const m = /^task:([0-9a-f]{10})@(\d{12,14})$/.exec(x), t = m && this.store.task(m[1]), from = Number(m?.[2]); if (!t || t.done || t.job || t.ask || from <= now || from > now + 30 * DAY) continue; this.lift1(t.id, now); t.slot = from; const b: Block = { id: randomBytes(5).toString('hex'), task: t.id, title: t.text.split('\n')[0].slice(0, 120), from, to: from + long(t) * M, why: '', state: this.events ? 'add' : 'here' }; d.blocks.push(b); set.push(b); }
+    if (!set.length) throw new Oops('That moment has passed. Pick another one.'); this.#save(); return set.length === 1 ? 'Set.' : `${set.length} things have a time now.`;
+  }
+  /** Give one task its time back. */
+  lift1(task: string, now = Date.now()) { const d = this.store.data, mine = d.blocks.filter((k) => k.task === task && k.to > now && k.state !== 'drop'), t = this.store.task(task); for (const k of mine) if (t?.slot === k.from) delete t.slot; d.blocks = d.blocks.filter((k) => !mine.includes(k) || k.state === 'on' || k.state === 'add'); for (const k of mine) k.state = 'drop'; }
   /** Take away what was planned for later. Only blocks Docket made: it never touches anything else on your calendar. */
   #lift(now: number): number { const d = this.store.data, ahead = d.blocks.filter((k) => k.from > now && k.state !== 'drop'); for (const k of ahead) { const t = this.store.task(k.task); if (t?.slot === k.from) delete t.slot; } d.blocks = d.blocks.filter((k) => !ahead.includes(k) || k.state === 'on' || k.state === 'add'); for (const k of ahead) k.state = 'drop'; return ahead.length; }
 

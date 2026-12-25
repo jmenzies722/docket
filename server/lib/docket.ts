@@ -10,10 +10,12 @@ import { Goals } from './goals.ts';
 import { Loop } from './loop.ts';
 import { folderFor, issueItems, Linear, type Issue } from './linear.ts';
 import { Mails } from './mail.ts';
+import { ahead, minutes } from './ahead.ts';
 import { paint, projectAt, split } from './projects.ts';
 import { backupItems, repos, type Repo } from './repos.ts';
 import { sessions, short, type Found } from './sessions.ts';
 import { Store, type Task } from './store.ts';
+import { Talk } from './talk.ts';
 import { next, read, when, type Every } from './when.ts';
 import type { Idea, Item, JobView, Lands, Project, State, Step } from './types.ts';
 
@@ -24,9 +26,9 @@ export { dayStart, Oops };
 function moment(s: string): { due: number; every?: Every } | null { const m = /^@(\d{12,14})(?: (day|weekday|week|month|once))?$/.exec(s.trim()); return m && { due: +m[1], ...(m[2] ? { every: m[2] === 'once' ? undefined : m[2] as Every } : {}) }; }
 
 export class Docket extends EventEmitter {
-  store: Store; crew: Crew; linear: Linear; goals: Goals; days: Days; mails: Mails; loop: Loop; #cant = new Set<string>(); #starting = false; #found: Found = { items: [], runs: [], ok: true, prompts: new Map() }; #pulls: Pull[] | null = null; #repos: Repo[] = [];
+  store: Store; crew: Crew; linear: Linear; goals: Goals; days: Days; mails: Mails; loop: Loop; talk: Talk; #cant = new Set<string>(); #starting = false; #found: Found = { items: [], runs: [], ok: true, prompts: new Map() }; #pulls: Pull[] | null = null; #repos: Repo[] = [];
   #at = { sessions: 0, github: 0, repos: 0, linear: 0 }; #busy: Promise<void> | null = null; #last = ''; #opener: (url: string) => Promise<void>;
-  constructor(store: Store, opener = (url: string) => new Promise<void>((ok, no) => execFile('open', [url], { timeout: 8000 }, (e) => e ? no(new Oops("The Claude app didn't open. Is it installed?")) : ok())), linear = new Linear()) { super(); this.store = store; this.linear = linear; this.#opener = opener; this.mails = new Mails(store, () => this.#tell()); this.loop = new Loop(store, () => this.#tell()); this.crew = new Crew(store, store.dir, () => this.#tell()); this.goals = new Goals(store, () => this.#tell(), () => this.projects().filter((p) => p.path).map((p) => p.name), () => this.days.load()); this.days = new Days(store, () => this.#tell(), () => this.state().items, () => store.data.goals.map((g) => this.goals.view(g))); }
+  constructor(store: Store, opener = (url: string) => new Promise<void>((ok, no) => execFile('open', [url], { timeout: 8000 }, (e) => e ? no(new Oops("The Claude app didn't open. Is it installed?")) : ok())), linear = new Linear()) { super(); this.store = store; this.linear = linear; this.#opener = opener; this.mails = new Mails(store, () => this.#tell()); this.loop = new Loop(store, () => this.#tell()); this.talk = new Talk(store, () => this.#tell(), () => this.state(), (k, a, v) => this.act(k, a, v), { add: (d) => { const t = this.add(d.text, undefined, undefined, d.at ? `@${d.at}${d.repeat ? ' ' + d.repeat : ''}` : '', d.area); if (d.who) { t.who = d.who as 'you' | 'claude'; store.save(); } return 'task:' + t.id; }, goal: (text) => 'goal:' + this.goals.add(text).id, ready: (key, how) => { const t = store.task(key.slice(5)); if (!t || t.done || t.job || t.ask || t.who === 'claude') throw new Oops("There's nothing to get ready for this one."); void this.loop.prepare(t, Date.now(), how); } }); this.crew = new Crew(store, store.dir, () => this.#tell()); this.goals = new Goals(store, () => this.#tell(), () => this.projects().filter((p) => p.path).map((p) => p.name), () => this.days.load()); this.days = new Days(store, () => this.#tell(), () => this.state().items, () => store.data.goals.map((g) => this.goals.view(g))); }
 
   projects(): Project[] {
     const all = new Map<string, string | null>(this.#repos.map((r) => [r.name, r.path]));
@@ -80,7 +82,7 @@ export class Docket extends EventEmitter {
     const runs = [...this.#found.runs.filter((r) => !mine.has(r.key)), ...this.store.data.tasks.flatMap((t) => (t.job?.turns ?? []).filter(([a, b]) => (b || now) >= dayStart(now)).map(([a, b], i, l) => ({ key: 'task:' + t.id, from: Math.max(a, dayStart(now)), to: b || now, title: t.text, state: !b ? 'live' as const : i === l.length - 1 && ['question', 'review', 'stuck'].includes(t.job!.state) ? 'need' as const : 'quiet' as const })))];
     // A go that's still running isn't counted yet, so this only changes when something ends.
     const since = now - 7 * DAY, week = { kept: this.store.data.tasks.filter((t) => t.job?.kept && (t.done ?? 0) > since).length, worked: this.store.data.tasks.flatMap((t) => t.job?.turns ?? []).reduce((n, [a, b]) => n + (b > since ? b - Math.max(a, since) : 0), 0) };
-    return { week, gone: this.store.data.gone.filter((g) => now - g.at < 30 * DAY).map((g) => ({ key: g.key, title: g.title, at: g.at, goal: !!g.goal, steps: g.goal ? g.tasks.length : 0 })), now, items, runs, goals, areas: [...AREAS], auto: this.store.data.auto, day: this.days.view(now), loop, projects: this.projects(), sources: {
+    return { week, gone: this.store.data.gone.filter((g) => now - g.at < 30 * DAY).map((g) => ({ key: g.key, title: g.title, at: g.at, goal: !!g.goal, steps: g.goal ? g.tasks.length : 0 })), now, items, runs, goals, areas: [...AREAS], auto: this.store.data.auto, day: this.days.view(now), loop, ahead: ahead(this.store, this.days.events, now, this.store.data.auto && this.#full()), talk: this.talk.view(), projects: this.projects(), sources: {
       'Claude Code': { ok: this.#found.ok, note: this.#found.ok ? '' : "Claude Code isn't answering. Open it once, then try again." },
       GitHub: { ok: !!this.#pulls, note: this.#pulls ? '' : "GitHub isn't connected. Run gh auth login in your terminal." }, ...(this.linear.on ? { Linear: { ok: !this.linear.trouble, note: this.linear.trouble } } : {}), ...(this.mails.on ? { Gmail: { ok: !this.mails.trouble, note: this.mails.trouble } } : {}) } };
   }
@@ -89,7 +91,7 @@ export class Docket extends EventEmitter {
     const set = t.slot ?? t.due, late = group === 'next' && set && set <= now ? now - set : -1, days = Math.floor(late / DAY);
     return { key: 'task:' + t.id, kind: 'task', group: late >= 0 ? 'need' : group, title: t.text, project: t.project, why: late >= 0 ? late < 3_600_000 ? t.slot ? 'Planned for now' : 'Due now' : !days ? 'Due earlier today' : `Due ${days === 1 ? 'yesterday' : `${days} days ago`}. Did you do it?` : why || (t.job?.kept ? t.job.kept.how === 'pr' ? 'Pull request opened' : t.job.desk ? 'Kept in your files' : `Added to ${t.job.branch}` : ''), at: t.done ?? (late >= 0 ? set! + days * DAY : t.created), canStart: group === 'next', started: !!t.startedAt, job: this.#view(t), issue: this.#issue(t), ...this.#life(t) };
   }
-  #life(t: Task): Partial<Item> { const g = t.goal ? this.store.data.goals.find((x) => x.id === t.goal) : undefined; return { due: t.slot ?? t.due, every: t.every, area: t.area, who: t.who, check: t.check, proof: t.proof, goal: g && { id: g.id, title: g.title }, prep: t.prep?.day === iso(dayStart(Date.now())) && !t.done && !t.job ? t.prep : undefined, number: t.ask ? g?.measure?.what : undefined, mail: t.mail && { from: t.mail.from, subject: t.mail.subject, url: t.mail.url, want: t.mail.want } }; }
+  #life(t: Task): Partial<Item> { const g = t.goal ? this.store.data.goals.find((x) => x.id === t.goal) : undefined; return { due: t.slot ?? t.due, every: t.every, area: t.area, who: t.who, check: t.check, proof: t.proof, goal: g && { id: g.id, title: g.title }, prep: (t.mail || t.cal || t.prep?.day === iso(dayStart(Date.now()))) && !t.done && !t.job ? t.prep : undefined, cal: t.cal, number: t.ask ? g?.measure?.what : undefined, mail: t.mail && { from: t.mail.from, subject: t.mail.subject, url: t.mail.url, want: t.mail.want } }; }
   #issue = (t: Task) => t.issue && { id: t.issue.id, name: t.issue.name, url: t.issue.url };
   #folder = (i: Issue) => folderFor(i, this.#repos.map((r) => r.name));
   /** An issue becomes a task of yours the moment you do something with it. The two stay one row. */
@@ -127,10 +129,10 @@ export class Docket extends EventEmitter {
     else { const p = this.projects().find((x) => x.name === t.project); if (!p?.path || !p.give) throw new Oops(`Docket can't make a copy of ${t.project}. Open it in Claude instead.`); await this.crew.give(t, p.path, (value || (auto ? 'local' : p.give.lands)) as Lands, { auto, about: this.about(t) }); }
     delete t.startedAt; delete t.session; delete t.done; this.store.save();
   }
-  /** With the switch on, Claude starts the steps marked as its own: in order, one at a time, never piling up more than you can read. */
+  /** With the switch on, Claude starts the steps marked as its own: in order within a goal, two at a time so one place stays free for you, and never piling up more than you can read. */
   async #auto(now = Date.now()) {
     const d = this.store.data; if (!d.auto || this.#starting) return; d.started = d.started.filter((x) => x >= dayStart(now)); const open = d.tasks.filter((t) => !t.done), jobs = open.filter((t) => t.job);
-    if (d.started.length >= CONFIG.starts || jobs.some((t) => ['working', 'waiting'].includes(t.job!.state)) || jobs.filter((t) => t.job!.state !== 'kept').length >= CONFIG.waiting) return;
+    if (d.started.length >= CONFIG.starts || jobs.filter((t) => ['working', 'waiting'].includes(t.job!.state)).length >= 2 || jobs.filter((t) => t.job!.state !== 'kept').length >= CONFIG.waiting) return;
     const t = open.filter((t) => t.who === 'claude' && !t.job && !t.every && !t.startedAt && !(t.claimed && now - t.claimed < DAY) && !this.#cant.has(t.id) && (t.due ?? 0) <= dayStart(now) + 2 * DAY && !(t.goal && open.some((x) => x.goal === t.goal && x !== t && !x.every && !x.ask && (x.due ?? 0) < (t.due ?? 0)))).sort((a, b) => (a.due ?? 0) - (b.due ?? 0))[0]; if (!t) return;
     this.#starting = true; try { await this.#give(t, '', true); d.started.push(now); this.store.save(); } catch { this.#cant.add(t.id); } finally { this.#starting = false; }
   }
@@ -152,6 +154,13 @@ export class Docket extends EventEmitter {
     if (action === 'delete') { if (left.some((t) => t.job && ['working', 'waiting'].includes(t.job.state))) throw new Oops('An agent is on one of its steps. Stop it first.'); for (const t of left) this.crew.forget(t); this.goals.drop(g.id); this.store.toss(key, g.title || g.text, left, g); this.days.free(); this.store.save(); this.#tell(); return 'Deleted.'; }
     throw new Oops("That can't be done to a goal.");
   }
+  /** Finished work waits for you, so Claude won't start more by itself. */
+  #full() { return this.store.data.tasks.filter((t) => t.job && !t.done && t.job.state !== 'kept').length >= CONFIG.waiting; }
+  /** Something on your calendar gets a small task in front of it, and Claude fills it in. */
+  #meet(value: string): string {
+    const e = this.days.events?.find((e) => 'cal:' + e.id + '@' + e.from === value), now = Date.now(); if (!e) throw new Oops("That isn't on your calendar any more."); if (this.store.data.tasks.some((t) => !t.done && t.cal?.id === e.id && t.cal.from === e.from)) return 'Already on it.';
+    const t = this.store.add(`Get ready for ${e.title}`, '', now), day = new Date(e.from); if (e.allDay) day.setHours(9, 0, 0, 0); Object.assign(t, { cal: { id: e.id, title: e.title, from: e.from }, area: areaOf(e.title) || undefined, due: Math.max(now + 5 * 60_000, day.getTime() - (e.allDay ? 0 : 30 * 60_000)) }); void this.loop.prepare(t, now); return 'Claude is getting you ready.';
+  }
   /** One round of a repeating task is finished: keep a record of it and move the task to its next time. */
   #round(t: Task, now: number, proof: string) { const id = t.id + '-' + now.toString(36); this.store.data.tasks.push({ id, text: t.text, project: t.project, created: t.created, done: now, of: t.id, due: t.due, anchor: t.anchor, area: t.area, goal: t.goal, proof: proof || undefined }); t.due = next(t.anchor ?? t.due ?? now, t.every!, now); delete t.anchor; delete t.slot; delete t.claimed; delete t.slips; delete t.parts; delete t.prep; this.store.save(); }
   #unround(t: Task): boolean {
@@ -165,7 +174,9 @@ export class Docket extends EventEmitter {
       const p = this.store.data.plan; if (action !== 'begin') return this.days.act(action, value); if (p?.state !== 'review') throw new Oops("There's no plan to start from.");
       const x = p.ideas[parseInt(value)], said = await this.#begin(p.ideas, value, { area: x?.area || undefined }); if (p.state === 'review' && !p.blocks.length && p.ideas.every((x) => x.task)) this.days.act('accept', 'none'); return said;
     }
+    if (key === 'talk') return this.talk.press(action, value, Date.now());
     if (key === 'day:close') { const said = this.loop.act(action, value, this.state().items); this.#tell(); return said; }
+    if (key === 'day:ahead') { const said = action === 'fit' ? this.days.fit(value, minutes) : action === 'free' ? (value.split(',').forEach((k) => this.days.lift1(k.slice(5))), this.store.save()) : action === 'ready' ? this.#meet(value) : action === 'mail' && this.mails.on ? (void this.mails.check(), 'Looking through your mail…') : undefined; if (said === undefined && action !== 'free') throw new Oops("That can't be done to your week."); this.#tell(); return said || undefined; }
     let t = key.startsWith('task:') ? this.store.task(key.slice(5)) : undefined; const item = this.state().items.find((i) => i.key === key), now = Date.now();
     if (!item && !t) throw new Oops('That one is already gone.'); let said: string | void; const issue = item?.kind === 'issue' ? this.linear.issues.find((x) => 'linear:' + x.id === key) : undefined;
     if (issue && ['give', 'start', 'take'].includes(action)) { t = this.#take(issue); this.#tell(); if (action === 'take') return; }
@@ -173,7 +184,7 @@ export class Docket extends EventEmitter {
       if (value && value !== 'pr' && value !== 'local') throw new Oops("That isn't somewhere work can go."); await this.#give(t, value);
     } else if (action === 'when' && t) {
       const w = value.trim() ? moment(value) ?? read(value) : null; if (value.trim() && !w) throw new Oops('Try something like "tomorrow 9am", "Friday" or "every Monday".');
-      delete t.slot; // Putting off one round of a repeating task doesn't move the ones after it.
+      this.days.lift1(t.id, now); delete t.slot; // Putting off one round of a repeating task doesn't move the ones after it.
       if (!w) { delete t.due; delete t.every; delete t.anchor; } else if ('every' in w) { t.due = w.due; t.every = w.every; delete t.anchor; } else { if (t.every) t.anchor ??= t.due; t.due = w.due; } this.loop.moved(t, now); this.store.save();
     } else if (action === 'area' && t) { if (value && !isArea(value)) throw new Oops("That isn't one of the areas."); t.area = value || undefined; this.store.save();
     } else if (action === 'who' && t) { t.who = value === 'claude' ? 'claude' : 'you'; this.#cant.delete(t.id); this.store.save();

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The indigo card everything important sits on.
-struct Indigo: View { var body: some View { RoundedRectangle(cornerRadius: 30, style: .continuous).fill(LinearGradient(colors: [.duo(0x5a6ef0, 0x5b6ff2), .duo(0x3c4cc4, 0x4052d2)], startPoint: .topLeading, endPoint: .bottomTrailing)).overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).fill(RadialGradient(colors: [.white.opacity(0.18), .clear], center: .topTrailing, startRadius: 0, endRadius: 260)) }.overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.8) }.shadow(color: Color(hex: "#4052d2").opacity(0.35), radius: 16, y: 10) } }
+struct Indigo: View { var body: some View { RoundedRectangle(cornerRadius: 30, style: .continuous).fill(LinearGradient(colors: [.duo(0x2c3372, 0x343c88), .duo(0x1a1e45, 0x20265e)], startPoint: .topLeading, endPoint: .bottomTrailing)).overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).fill(RadialGradient(colors: [Color(hex: "#8296ff").opacity(0.22), .clear], center: .topTrailing, startRadius: 0, endRadius: 260)) }.overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.07)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8) }.shadow(color: Color(hex: "#141846").opacity(0.35), radius: 16, y: 10) } }
 /// Joins one row to the next with a line that runs from circle to circle. It turns green behind you.
 struct Strand: ViewModifier {
     var up: Bool?; var down: Bool?; var card = false
@@ -15,30 +15,23 @@ extension View {
     /// A goal grows out of its row and shrinks back into it.
     @ViewBuilder func glides(_ k: String?, _ space: Namespace.ID) -> some View { if let k { navigationTransition(.zoom(sourceID: k, in: space)) } else { self } }
 }
-/// Your three things, then the evening, as one line. The card sits on the one to do now and moves down as you go.
+/// The card for the one to do now, or for what today did once your three are settled.
 struct Thread3: View {
     @Bindable var mac: Mac; var loop: Loop; var open: (String) -> Void
     private func item(_ p: Loop.Pick) -> Item? { mac.state?.items.first { $0.key == p.key } }
     static func waits(_ p: Loop.Pick, _ i: Item?) -> Bool { guard p.state == "open", let i else { return false }; return i.group != "work" && !["working", "waiting"].contains(i.job?.state ?? "") }
     /// The one to do now. In the evening it only asks about your own two.
-    static func now(_ l: Loop, _ find: (Loop.Pick) -> Item?) -> Loop.Pick? { l.closed ? nil : l.picks.first { p in let i = find(p); return waits(p, i) && (!l.open || (p.slot != "claude" && i?.kind == "task" && i?.job == nil)) } }
+    static func now(_ l: Loop, _ find: (Loop.Pick) -> Item?) -> Loop.Pick? { l.closed ? nil : l.picks.first { p in let i = find(p); return waits(p, i) && i?.isOpen == true && (!l.open || p.slot != "claude") } }
     static func title(_ l: Loop) -> String { title(l) { p in Mac.shared.state?.items.first { $0.key == p.key } } }
     static func title(_ l: Loop, _ find: (Loop.Pick) -> Item?) -> String {
-        let cur = now(l, find), left = l.picks.filter { waits($0, find($0)) }.count
-        return l.closed ? "That's today done." : l.open && (cur != nil || l.number != nil) ? "How did today go?" : cur == nil ? "Today is settled." : left == l.picks.count ? "\(Words.small[min(3, left)]) thing\(left == 1 ? "" : "s") today." : "\(Words.small[min(3, left)]) to go."
+        l.closed ? "That's today done." : l.open && (now(l, find) != nil || l.number != nil) ? "How did today go?" : "Today"
     }
+    /// Nothing left to answer, so the card says what today did.
+    static func wraps(_ l: Loop, _ find: (Loop.Pick) -> Item?) -> Bool { l.closed || (now(l, find) == nil && (l.open || !l.picks.contains { waits($0, find($0)) })) }
     var body: some View {
-        let l = loop, cur = Self.now(l, item), wrap = l.closed || cur == nil, tail = wrap || l.at > 0
-        ForEach(Array(l.picks.enumerated()), id: \.element.slot) { n, p in
-            let i = item(p), up = n == 0 ? nil : Optional(l.picks[n - 1].good), down = n < l.picks.count - 1 || tail ? Optional(p.good) : nil
-            Group {
-                if cur == p, let i { Focus(mac: mac, item: i, open: open, skip: l.open ? nil : { Task { await mac.loop("swap", p.slot) } }, pick: p, ask: l.open).id("card " + p.key).padding(.vertical, 6).strand(up, down, card: true).transition(.asymmetric(insertion: .scale(scale: 0.94).combined(with: .opacity), removal: .opacity)).quietRow(top: 4, bottom: 4) }
-                else if p.state != "open" || i == nil { Settled(mac: mac, pick: p, item: i, open: open).strand(up, down).quietRow(top: 0, bottom: 0) }
-                else if let i { Line(mac: mac, item: i, open: open, up: up, down: down) }
-            }
-        }
-        if wrap { Group { if !l.closed, let n = l.number { NumberCard(mac: mac, number: n) } else { SumCard(mac: mac, loop: l, open: open) } }.padding(.vertical, 6).strand(l.picks.last?.good, nil, card: true).transition(.asymmetric(insertion: .scale(scale: 0.94).combined(with: .opacity), removal: .opacity)).quietRow(top: 4, bottom: 6) }
-        else if l.at > 0 { Still(mark: "eve", title: l.open ? "Then, what today did" : "Tonight at \(Words.clock(l.at))", note: l.open ? "Your real numbers, and what comes tomorrow" : "One minute: say how it went, and see what moved").strand(l.picks.last?.good, nil).quietRow(top: 0, bottom: 0) }
+        let l = loop
+        if Self.wraps(l, item) { Group { if !l.closed, let n = l.number { NumberCard(mac: mac, number: n) } else { SumCard(mac: mac, loop: l, open: open) } }.transition(.asymmetric(insertion: .scale(scale: 0.94).combined(with: .opacity), removal: .opacity)).quietRow(top: 10, bottom: 6) }
+        else if let p = Self.now(l, item), let i = item(p) { Focus(mac: mac, item: i, open: open, skip: l.open ? nil : { Task { await mac.loop("swap", p.slot) } }, pick: p, ask: l.open).id("card " + p.key).transition(.asymmetric(insertion: .scale(scale: 0.94).combined(with: .opacity), removal: .opacity)).quietRow(top: 6, bottom: 8) }
     }
 }
 /// A place on the line that you don't press.
@@ -49,7 +42,7 @@ struct Settled: View {
     var body: some View {
         let p = pick, back = item?.due.map { d in let w = Words.day(d); return "Back \(w == "Tomorrow" ? "tomorrow" : w), made smaller." } ?? "Moved, made smaller."
         HStack(spacing: 12) {
-            Button { if item != nil { open(p.key) } } label: { HStack(spacing: 12) { Ring(group: p.state == "open" ? "done" : p.state); VStack(alignment: .leading, spacing: 2) { Text(p.title).font(.callout.weight(.medium)).foregroundStyle(Color.mute).lineLimit(1); Text(p.state == "some" ? "You put time in. More tomorrow." : p.state == "moved" ? back : "Done").font(.footnote).foregroundStyle(Color.faint).lineLimit(1) }; Spacer(minLength: 0) }.contentShape(.rect) }.buttonStyle(.plain)
+            Button { if item != nil { open(p.key) } } label: { HStack(spacing: 12) { Ring(group: p.state == "open" ? "done" : p.state); VStack(alignment: .leading, spacing: 2) { Text(p.title).font(.callout.weight(.medium)).strikethrough(p.state != "moved", color: .faint).foregroundStyle(Color.mute).lineLimit(1); Text(p.state == "some" ? "Your part is done. More tomorrow." : p.state == "moved" ? back : "Done").font(.footnote).foregroundStyle(Color.faint).lineLimit(1) }; Spacer(minLength: 0) }.contentShape(.rect) }.buttonStyle(.plain)
             if item?.kind == "task", p.slot != "claude", mac.state?.loop?.closed == false { Button("Undo") { Task { if p.state == "done" { await mac.act(p.key, "undo") } else { await mac.loop("back", p.key) } } }.buttonStyle(Chip()) }
         }.frame(minHeight: 52)
     }
@@ -74,7 +67,7 @@ struct SumCard: View {
     var body: some View {
         let l = loop
         VStack(alignment: .leading, spacing: 14) {
-            HStack { Text(l.closed ? "Today" : "What today did").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.88)); Spacer(); HStack(spacing: 4) { ForEach(l.week, id: \.day) { d in Text(Self.letter(d.day)).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(d.on ? Color(hex: "#3040b0") : .white.opacity(0.75)).frame(width: 18, height: 18).background(.white.opacity(d.on ? 1 : 0.15), in: .circle) } }.accessibilityElement().accessibilityLabel("You showed up \(l.week.filter(\.on).count) of the last seven days") }
+            HStack { Text(l.closed ? "Today" : "What today did").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.88)); Spacer(); HStack(spacing: 4) { ForEach(l.week, id: \.day) { d in Text(Self.letter(d.day)).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(d.on ? Color(hex: "#20265e") : .white.opacity(0.75)).frame(width: 18, height: 18).background(.white.opacity(d.on ? 1 : 0.15), in: .circle) } }.accessibilityElement().accessibilityLabel("You showed up \(l.week.filter(\.on).count) of the last seven days") }
             Text(Self.said(l)).font(.title2.bold()).tracking(-0.4).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
             ForEach(l.results.filter(\.on).prefix(3)) { r in Toward(result: r) { open("goal:" + r.goal) } }
             if l.closed, let n = l.next { Text("Tomorrow starts with “\(n.title)”, about \(Words.num(n.minutes)) minutes.").font(.subheadline).foregroundStyle(.white.opacity(0.88)) }

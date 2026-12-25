@@ -61,8 +61,8 @@ export class Mails {
   get on() { return this.store.data.mail.on; }
   close() { this.#closed = true; this.#live?.kill('SIGTERM'); }
   turn(on: boolean) { const m = this.store.data.mail; m.on = on; this.trouble = ''; if (!on) { this.#live?.kill('SIGTERM'); this.#live = null; } this.store.save(); this.changed(); if (on) void this.check(); }
-  /** Once an hour while you're likely up. It uses your Claude plan, so not more. */
-  tick(now = Date.now()) { const h = new Date(now).getHours(); if (this.on && !this.#live && h >= 7 && h < 22 && now - this.store.data.mail.at > 3_600_000) void this.check(now); }
+  /** Every half hour while you're likely up. It uses your Claude plan, so not more. */
+  tick(now = Date.now()) { const h = new Date(now).getHours(); if (this.on && !this.#live && h >= 7 && h < 22 && now - this.store.data.mail.at > 1_800_000) void this.check(now); }
 
   async check(now = Date.now()) {
     if (!this.on || this.#live || this.#closed) return; const m = this.store.data.mail; m.at = now; this.store.save();
@@ -76,7 +76,7 @@ export class Mails {
     for (const p of picks.slice(0, 10)) {
       const t = threads.get(String(p?.id)); if (!t || t.mine || (m.seen[t.id] ?? 0) >= t.at) continue; // Finished or deleted here stays gone until they write again.
       const bare = (v: unknown, n: number) => squash(String(v ?? '').replace(/https?:\/\/\S+/g, '')).slice(0, n), want = bare(p.want, 300), title = bare(p.title, 120) || `Reply to ${t.from}`; if (CONFIG.never.test(title + want)) continue; m.seen[t.id] = t.at;
-      const mail = { id: t.id, from: t.from, subject: t.subject, url: t.url, at: t.at, want }, had = open(t.id); if (had) { had.mail = mail; continue; }
+      const mail = { id: t.id, from: t.from, subject: t.subject, url: t.url, at: t.at, want }, had = open(t.id); if (had) { had.mail = mail; delete had.prep; continue; }
       const k: Task = this.store.add(title, '', now), due = /^\d{4}-\d\d-\d\d$/.test(p.due) ? new Date(p.due + 'T09:00:00').getTime() : NaN; Object.assign(k, { mail, area: isArea(p.area) ? p.area : areaOf(title) || undefined, ...(due > now - 12 * 3_600_000 && due < now + 180 * DAY ? { due: Math.max(due, now + 5 * 60_000) } : {}) });
     }
     for (const [k, at] of Object.entries(m.seen)) if (now - at > 60 * DAY) delete m.seen[k];

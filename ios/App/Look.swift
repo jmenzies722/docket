@@ -26,7 +26,7 @@ struct Main: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View { c.label.font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(strong ? .white : Color.ink).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44).contentShape(.capsule).glassEffect(strong ? .regular.tint(.action).interactive() : .regular.interactive(), in: .capsule).opacity(on ? 1 : 0.5) }
 }
 /// The same two buttons, on the indigo card.
-struct OnCard: ButtonStyle { var strong = true; func makeBody(configuration c: Configuration) -> some View { c.label.font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(strong ? Color(hex: "#3040b0") : .white).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 46).background(.white.opacity(strong ? 1 : 0.17), in: .capsule).contentShape(.capsule).scaleEffect(c.isPressed ? 0.96 : 1).animation(.spring(duration: 0.3, bounce: 0.4), value: c.isPressed) } }
+struct OnCard: ButtonStyle { var strong = true; func makeBody(configuration c: Configuration) -> some View { c.label.font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(strong ? Color(hex: "#20265e") : .white).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 46).background(.white.opacity(strong ? 1 : 0.12), in: .capsule).contentShape(.capsule).scaleEffect(c.isPressed ? 0.96 : 1).animation(.spring(duration: 0.3, bounce: 0.4), value: c.isPressed) } }
 /// A small choice, quiet until you press it.
 struct Chip: ButtonStyle { var on = false; func makeBody(configuration c: Configuration) -> some View { c.label.font(.subheadline.weight(.medium)).lineLimit(1).fixedSize().foregroundStyle(on ? .white : Color.ink).padding(.horizontal, 12).frame(height: 32).background(on ? Color.action : .up, in: .capsule).scaleEffect(c.isPressed ? 0.94 : 1).animation(.spring(duration: 0.3, bounce: 0.45), value: c.isPressed) } }
 extension String {
@@ -39,32 +39,28 @@ struct Meter: View {
     var body: some View { GeometryReader { g in let w = { (v: Double) in v > 0 ? max(6, g.size.width * min(1, v)) : 0 }, was = min(from ?? value, value), fill = card ? AnyShapeStyle(.white) : done ? AnyShapeStyle(Color.good) : AnyShapeStyle(LinearGradient(colors: [.g1, .g2], startPoint: .leading, endPoint: .trailing))
         Capsule().fill(card ? AnyShapeStyle(.white.opacity(0.24)) : AnyShapeStyle(Color.track)).overlay(alignment: .leading) { if was < value { Capsule().fill(card ? Color.mint1 : .good).frame(width: w(value)) } }.overlay(alignment: .leading) { Capsule().fill(fill).frame(width: w(was)) } }.frame(height: 4).animation(.spring(duration: 0.8, bounce: 0.15), value: value).accessibilityHidden(true) }
 }
-/// Finished today, out of what today holds.
-struct DayRing: View {
-    var done: Int; var left: Int
-    var body: some View {
-        ZStack { Circle().stroke(Color.track, lineWidth: 4.5); Circle().trim(from: 0, to: done + left == 0 ? 0 : Double(done) / Double(done + left)).stroke(AngularGradient(colors: [.g1, .g2], center: .center), style: .init(lineWidth: 4.5, lineCap: .round)).rotationEffect(.degrees(-90)); Text("\(done)").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Color.ink).contentTransition(.numericText()) }
-            .frame(width: 40, height: 40).animation(.spring(duration: 0.8, bounce: 0.2), value: done).accessibilityElement().accessibilityLabel("\(done) done today, \(left) to go")
-    }
-}
 /// A little colour in the air at the top of each page.
 struct Air: View { var body: some View { ZStack(alignment: .top) { Color.bg; RadialGradient(colors: [Color.action.opacity(0.2), .clear], center: .topLeading, startRadius: 0, endRadius: 380).frame(height: 380); RadialGradient(colors: [Color.duo(0x7496ff, 0x78beff).opacity(0.14), .clear], center: .topTrailing, startRadius: 0, endRadius: 280).frame(height: 300) }.ignoresSafeArea() } }
 struct Ring: View {
-    var group: String; @State private var turn = false; @Environment(\.accessibilityReduceMotion) private var still
+    var group: String; var size = 18.0; /** On a chip that is pressed, where everything is white. */ var on = false; @Environment(\.accessibilityReduceMotion) private var still
+    private func tint(_ c: Color) -> Color { on ? .white : c }
+    private func symbol(_ n: String, _ c: Color, _ k: Double = 0.85, _ w: Font.Weight = .medium) -> some View { Image(systemName: n).font(.system(size: size * k, weight: w)).foregroundStyle(tint(c)) }
     var body: some View {
         ZStack {
             switch group {
-            case "need": Circle().stroke(Color.blue, lineWidth: 2); Circle().fill(Color.blue).padding(5)
-            case "work": Circle().stroke(Color.line, lineWidth: 2); Circle().trim(from: 0, to: 0.27).stroke(Color.blue, style: .init(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(turn ? 360 : 0)).animation(still ? nil : .linear(duration: 2.2).repeatForever(autoreverses: false), value: turn).onAppear { turn = true }
-            case "done": Circle().fill(Color.good); Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.bg)
-            case "pick": Circle().fill(Color.action); Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-            case "due": Circle().stroke(Color.mute, lineWidth: 2)
-            case "some": Circle().stroke(Color.good, lineWidth: 2); Circle().trim(from: 0.25, to: 0.75).fill(Color.good).padding(4)
-            case "moved": Circle().stroke(Color.faint, lineWidth: 1.6); Image(systemName: "arrow.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.mute)
-            case "eve": Circle().stroke(Color.faint, style: .init(lineWidth: 1.6, dash: [2.6, 3.2]))
-            default: Circle().stroke(Color.faint, lineWidth: 1.6)
+            case "need": symbol("bubble.left", .dot, 0.82, .semibold)
+            case "work": symbol("sparkle", .blue, 0.9, .semibold).symbolEffect(.pulse, isActive: !still && size > 16)
+            case "claude": symbol("sparkles", .blue)
+            case "mail": symbol("envelope", Color.area("Home"), 0.78)
+            case "done", "some": Circle().fill(tint(.good)); Image(systemName: "checkmark").font(.system(size: size * 0.45, weight: .bold)).foregroundStyle(on ? Color.action : .bg)
+            case "pick": RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.action); Image(systemName: "checkmark").font(.system(size: size * 0.45, weight: .bold)).foregroundStyle(.white)
+            case "unpick": RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.faint, lineWidth: 1.6)
+            case "due": Circle().stroke(tint(.mute), lineWidth: 2)
+            case "moved": symbol("arrow.right", .faint, 0.7)
+            case "eve": symbol("moon", .faint, 0.8)
+            default: Circle().stroke(tint(.faint), lineWidth: 1.6)
             }
-        }.frame(width: 18, height: 18).accessibilityHidden(true)
+        }.frame(width: size, height: size).accessibilityHidden(true)
     }
 }
 struct Prose: View {

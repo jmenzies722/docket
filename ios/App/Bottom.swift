@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The bottom bar: one slim glass pill for the four places, and a round button to add something. Tap a place, or slide a finger along and the page follows. Only the place you're in says its name.
+/// The bottom bar: one slim glass pill for the four places, one round button to ask Docket and one to add something. Tap a place, or slide a finger along and the page follows. Only the place you're in says its name.
 struct Bottom: View {
-    @Binding var page: Page; var need: Int; var add: () -> Void; @Namespace private var pill; @State private var spots: [Page: CGRect] = [:]; @State private var from: Int?; @GestureState private var sliding = false; @Environment(\.accessibilityReduceMotion) private var still
+    @Binding var page: Page; var need: Int; var talk: (() -> Void)?; var add: () -> Void; @Namespace private var pill; @State private var spots: [Page: CGRect] = [:]; @State private var from: Int?; @GestureState private var sliding = false; @Environment(\.accessibilityReduceMotion) private var still
     private let places: [(Page, String, String, String)] = [(.today, "Today", "tray", "tray.fill"), (.soon, "Upcoming", "calendar", "calendar"), (.goals, "Goals", "target", "target"), (.done, "Done", "checkmark.circle", "checkmark.circle.fill")]
     var body: some View {
         GlassEffectContainer(spacing: 8) {
@@ -13,9 +13,10 @@ struct Bottom: View {
                         Button { withAnimation(still ? nil : .spring(duration: 0.35, bounce: 0.2)) { page = p } } label: {
                             HStack(spacing: 6) { Image(systemName: on ? full : icon).font(.system(size: 16, weight: .medium)).overlay(alignment: .topTrailing) { if p == .today, need > 0, !on { Circle().fill(Color.dot).frame(width: 7, height: 7).offset(x: 4, y: -2) } }; if on { Text(name).font(.system(size: 13, weight: .semibold)).fixedSize() } }
                                 .foregroundStyle(on ? Color.ink : .mute).padding(.horizontal, on ? 13 : 0).frame(minWidth: 46, minHeight: 38).background { if on { Capsule().fill(Color.ink.opacity(0.09)).matchedGeometryEffect(id: "on", in: pill) } }.padding(.vertical, 4).contentShape(.rect)
-                        }.buttonStyle(.plain).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { spots[p] = $0 }.accessibilityLabel(p == .today && need > 0 ? "Today, \(need) need you" : name).accessibilityAddTraits(on ? .isSelected : [])
+                        }.buttonStyle(.plain).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { spots[p] = $0 }.accessibilityLabel(p == .today && need > 0 ? "Today, \(need) need you" : name).accessibilityAddTraits(on ? .isSelected : []).accessibilityRemoveTraits(on ? [] : .isSelected)
                     }
                 }.padding(.horizontal, 4).contentShape(.capsule).simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global).updating($sliding) { _, on, _ in on = true }.onChanged { slide($0.startLocation.x, $0.location.x) }).glassEffect(.regular.interactive(), in: .capsule).scaleEffect(sliding && !still ? 1.05 : 1).animation(.spring(duration: 0.3, bounce: 0.35), value: sliding).onChange(of: sliding) { _, on in if !on { from = nil } }
+                if let talk { Button(action: talk) { Image(systemName: "sparkles").font(.system(size: 17, weight: .medium)).foregroundStyle(Color.blue).frame(width: 46, height: 46).contentShape(.circle) }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Ask Docket") }
                 Button(action: add) { Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(width: 46, height: 46).contentShape(.circle) }.buttonStyle(.plain).glassEffect(.regular.tint(.action).interactive(), in: .circle).accessibilityLabel(page == .goals ? "New goal" : "Add something")
             }
         }.padding(.bottom, 2).frame(maxWidth: .infinity).background(alignment: .bottom) { LinearGradient(stops: [.init(color: Color.bg.opacity(0), location: 0), .init(color: Color.bg.opacity(0.9), location: 0.6), .init(color: Color.bg, location: 1)], startPoint: .top, endPoint: .bottom).frame(height: 118).offset(y: 34).allowsHitTesting(false) }.accessibilityElement(children: .contain).accessibilityLabel("Places")

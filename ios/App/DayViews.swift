@@ -24,7 +24,7 @@ struct SlotRow: View {
                 if !slot.allDay { Text(on ? "Until \(Words.clock(slot.to))" : [Day.length(slot.to - slot.from), why].filter { !$0.isEmpty }.joined(separator: ". ")).font(.caption).foregroundStyle(Color.faint).multilineTextAlignment(.leading) }
                 if let w = slot.wrong { Text(w).font(.caption).foregroundStyle(Color.dawn) }
             }
-            Spacer(minLength: 0); if let picked { Ring(group: picked ? "pick" : "next") }
+            Spacer(minLength: 0); if let picked { Ring(group: picked ? "pick" : "unpick") }
         }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).opacity((past || done) && picked == nil ? 0.45 : 1).contentShape(.rect).accessibilityElement(children: .combine)
     }
 }

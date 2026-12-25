@@ -92,9 +92,14 @@ final class Stub: URLProtocol {
     private let three = [("goal", "task:a", "open"), ("work", "task:b", "open"), ("claude", "task:c", "open")]
     func testTodayIsThreeThingsAndTheCardMovesDown() throws {
         let now = ms("2026-12-24 10:00"), items = [item("task:a", "task", "next"), item("task:b", "task", "next"), item("task:c", "task", "work")], s = try day(items, loop(three, at: now + 1), now: now), find = { (p: Loop.Pick) in s.items.first { $0.key == p.key } }
-        XCTAssertEqual(Thread3.now(s.loop!, find)?.key, "task:a"); XCTAssertEqual(Thread3.title(s.loop!, find), "Two to go.", "one is still being worked on"); XCTAssertEqual(s.result("g")?.after, 0.6)
-        var l = s.loop!; l.picks[0].state = "some"; XCTAssertEqual(Thread3.now(l, find)?.key, "task:b"); l.picks[1].state = "done"; XCTAssertNil(Thread3.now(l, find)); XCTAssertEqual(Thread3.title(l, find), "Today is settled."); XCTAssertEqual(SumCard.said(l), "Two of three done.")
+        XCTAssertEqual(Thread3.now(s.loop!, find)?.key, "task:a"); XCTAssertEqual(Thread3.title(s.loop!, find), "Today"); XCTAssertEqual(s.result("g")?.after, 0.6)
+        var l = s.loop!; l.picks[0].state = "some"; XCTAssertEqual(Thread3.now(l, find)?.key, "task:b"); l.picks[1].state = "done"; XCTAssertNil(Thread3.now(l, find)); XCTAssertFalse(Thread3.wraps(s.loop!, find)); XCTAssertEqual(SumCard.said(l), "Two of three done.")
         l.picks[0].state = "moved"; l.picks[1].state = "moved"; XCTAssertEqual(SumCard.said(l), "Nothing today, and that's fine."); l.closed = true; XCTAssertEqual(Thread3.title(l, find), "That's today done.")
+    }
+    func testTodayIsInFourPlaces() throws {
+        let now = ms("2026-12-24 10:00"), late = item("task:late", "task", "need"), plan = item("goal:g", "goal", "need"), undated = item("task:c", "task", "next"), working = item("task:w", "task", "work"), chat = item("chat:x", "session", "need")
+        let o = Places(try day([undated, late, plan, working, chat], loop([]), now: now), now: Date(timeIntervalSince1970: now / 1000))
+        XCTAssertEqual(o.ask.map(\.key), ["goal:g"], "only what waits for an answer"); XCTAssertEqual(o.todo.map(\.key), ["task:late"]); XCTAssertEqual(o.claude.map(\.key), ["task:w"]); XCTAssertEqual(o.later.map(\.key), ["task:c"]); XCTAssertEqual(o.chats.map(\.key), ["chat:x"], "a chat you haven't opened is not a question")
     }
     func testTheEveningOpensOnThePhoneAndANewDayWaitsForTheMac() throws {
         let now = ms("2026-12-24 19:00"), at = now + 3_600_000, s = try day([item("task:a", "task", "next"), item("day:close", "day", "need")], loop([("goal", "task:a", "open")], at: at), now: now)
@@ -121,5 +126,19 @@ final class Stub: URLProtocol {
         XCTAssertEqual(p.bars.count, 7); XCTAssertEqual(p.bars[6], .init(day: Words.bucket(now), you: 1, claude: 0)); XCTAssertEqual(p.bars[5].claude, 1, "2 AM still belongs to the day before"); XCTAssertEqual(p.show.map(\.key), ["task:a", "task:b", "task:c"]); XCTAssertEqual(p.moved, [.init(goal: "g", title: "G", what: "steps", from: 1, to: 2)])
         XCTAssertEqual(Past(all, s.goals!, day: d23, by: "claude", now: now).show.map(\.key), ["task:b"]); XCTAssertEqual(Past(all, s.goals!, day: nil, by: "g", now: now).show.map(\.key), ["task:c"]); XCTAssertTrue(Past(all, s.goals!, day: Words.bucket(now), by: "", now: now).moved.isEmpty)
         let w = Way1(s.goals![0], now: now); XCTAssertEqual(w.points.count, 4); XCTAssertEqual(w.points[0].x, 0); XCTAssertEqual(w.points[0].y, 0.92, accuracy: 0.001); XCTAssertEqual(w.last.y, 0.5, accuracy: 0.001); XCTAssertEqual(w.aim?.y ?? 1, 0.08, accuracy: 0.001)
+    }
+    func testTheWeekAheadByDayKindAndArea() throws {
+        let now = ms("2026-12-24 20:00"), d0 = Words.bucket(now), d1 = Words.bucket(ms("2026-12-25 12:00")), old = Words.bucket(ms("2026-12-23 12:00")), t = { (k: String, kind: String, more: String) in "{\"key\":\"\(k)\",\"kind\":\"\(kind)\",\"title\":\"T\",\"from\":\(now + 3_600_000),\"minutes\":30\(more)}" }
+        let json = "{\"days\":[{\"day\":\"a\",\"at\":\(old),\"busy\":0,\"items\":[\(t("task:a", "todo", ""))]},{\"day\":\"b\",\"at\":\(d0),\"busy\":30,\"items\":[\(t("cal:x@1", "event", "")),\(t("task:a", "todo", ",\"fit\":5000,\"loose\":true")),\(t("task:gone", "goal", ""))]},{\"day\":\"c\",\"at\":\(d1),\"busy\":0,\"items\":[\(t("task:b", "goal", ""))]}],\"later\":[],\"owed\":[\(t("task:m", "mail", ""))],\"held\":false,\"new\":1}"
+        let a = try JSONDecoder().decode(Ahead.self, from: Data(json.utf8)), items = try [item("task:a", "task", "next", #","area":"Home""#), item("task:b", "task", "next"), item("task:m", "task", "next")].map { try JSONDecoder().decode(Item.self, from: Data($0.utf8)) }
+        let w = Week(a, items, only: nil, kinds: [], day: nil, now: now); XCTAssertEqual(w.days.map(\.at), [d0, d1], "yesterday is over"); XCTAssertEqual(w.show[0].items.map(\.key), ["cal:x@1", "task:a"], "what's finished is gone"); XCTAssertEqual(w.counts, ["event": 1, "todo": 1, "goal": 1, "mail": 1]); XCTAssertEqual(Week.value(w.fits), "task:a@5000"); XCTAssertFalse(w.tight)
+        let k = Week(a, items, only: nil, kinds: ["goal", "mail"], day: nil, now: now); XCTAssertEqual(k.show.map(\.at), [d1]); XCTAssertEqual(k.owed.count, 1); XCTAssertEqual(k.counts["event"], 1, "counts stay, so you can add another")
+        let d = Week(a, items, only: nil, kinds: [], day: d1, now: now); XCTAssertEqual(d.show.map(\.at), [d1]); XCTAssertTrue(d.owed.isEmpty); XCTAssertEqual(d.counts, ["goal": 1]); let h = Week(a, items, only: "Home", kinds: [], day: nil, now: now); XCTAssertEqual(h.show.flatMap(\.items).map(\.key), ["task:a"])
+        XCTAssertEqual(Words.long(90), "1 hr 30 min"); XCTAssertEqual(Words.long(60), "1 hr"); XCTAssertEqual(Words.long(5), "5 min")
+    }
+    func testTheConversationTakesYouThereOnlyForANewAnswer() throws {
+        let t = try JSONDecoder().decode(Talk.self, from: Data(#"{"busy":false,"said":[{"id":"1","who":"you","text":"goals","at":1},{"id":"2","who":"docket","text":"Here","at":2,"show":"goals","did":[{"text":"Moved it","key":"task:a"}],"undo":true}]}"#.utf8))
+        XCTAssertEqual(Spot("soon:2026-12-26")?.filter, "2026-12-26"); XCTAssertEqual(Spot("area:Health")?.only, "Health"); XCTAssertEqual(Spot("project:atlas")?.only, "#atlas"); XCTAssertEqual(Spot("agents")?.filter, "claude"); XCTAssertNil(Spot("task:a")); XCTAssertNil(Spot("goal:a"))
+        XCTAssertEqual(t.goes(after: "1"), "goals"); XCTAssertNil(t.goes(after: "2")); XCTAssertEqual(t.said[1].did?.first?.key, "task:a")
     }
 }

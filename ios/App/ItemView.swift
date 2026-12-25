@@ -11,7 +11,8 @@ struct ItemView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if i.kind == "task", i.group != "done" { TextField("Task", text: $text, axis: .vertical).font(.ui(24, "Medium", .title2)).foregroundStyle(Color.ink).focused($editing).onAppear { text = i.title }.onChange(of: editing) { _, on in if !on { Task { await save(i) } } } }
                 else { Text(i.title).font(.ui(24, "Medium", .title2)).tracking(-0.3).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader) }
-                if let m = i.mail { if !m.want.isEmpty { Text(m.want).foregroundStyle(Color.ink) }; link(Link(label: m.subject, note: "From \(m.from)", url: m.url)) }
+                if let m = i.mail { if !m.want.isEmpty { Text(m.want).foregroundStyle(Color.ink) }; link(Link(label: m.subject, note: "From \(m.from)", url: m.url)); if i.isOpen { ReplyBlock(mac: mac, item: i) } }
+                if let c = i.cal { Label("\(c.title), \(Words.day(c.from)) at \(Words.clock(c.from))", systemImage: "calendar").labelStyle(Tight()).font(.subheadline).foregroundStyle(Color.mute) }
                 if ReadyBlock.fits(i) { ReadyBlock(mac: mac, item: i) }
                 if i.dueNow { due(i) }
                 if let g = i.goal { Button { open("goal:" + g.id) } label: { HStack(spacing: 12) { Image(systemName: "target").foregroundStyle(Color.g2); VStack(alignment: .leading, spacing: 2) { Text(g.title).foregroundStyle(Color.ink); if let c = i.check, !c.isEmpty { Text("Finished when: \(c)").font(.footnote).foregroundStyle(Color.mute) } }; Spacer(minLength: 0); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.faint) }.multilineTextAlignment(.leading).contentShape(.rect) }.buttonStyle(.plain).padding(.vertical, 4) }

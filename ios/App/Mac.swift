@@ -114,6 +114,8 @@ final class Pin: NSObject, URLSessionDelegate, @unchecked Sendable {
     func putBack(_ key: String) async { lastGone = nil; if let r = await send("/api/act", ["key": key, "action": "restore"]) { say(r.said ?? "It's back.") } }
     /// Your three things and the evening: swap, some, back, close, open, prep and smaller.
     @discardableResult func loop(_ a: String, _ v: String = "") async -> Bool { await act("day:close", a, v) }
+    /// Gives things a time where there's room for them.
+    @discardableResult func fit(_ v: String) async -> Bool { guard let r = await send("/api/act", ["key": "day:ahead", "action": "fit", "value": v]) else { return false }; finished += 1; say(r.said ?? "Set."); return true }
     func part(_ i: Item) async { if await loop("some", i.key) { lastDone = nil; lastGone = nil; lastPart = i.key; finished += 1; say("That counts. The next part comes back tomorrow.") } }
     func number(_ goal: String, _ v: String) async -> Bool { guard await act("goal:" + goal, "number", v) else { return false }; finished += 1; return true }
     func undo() async { if let p = lastPart { lastPart = nil; if await loop("back", p) { say("It's back.") }; return }; if let g = lastGone { return await putBack(g) }; guard let k = lastDone else { return }; lastDone = nil; if let e = errands.last, e.body["key"] == k, e.body["action"] == "done" { errands.removeLast(); if let before { show(before) }; keep(); say("It's back."); return }; if await act(k, "undo") { say("It's back.") } }

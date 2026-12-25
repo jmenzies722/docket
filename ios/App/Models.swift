@@ -5,7 +5,7 @@ struct Item: Codable, Hashable, Identifiable {
     var key: String, kind: String, group: String, title: String, project: String, why: String, at: Double
     var quote: String?, ask: String?, branch: String?, links: [Link]?, note: String?, started: Bool?, session: String?, job: Job?, issue: Issue?, mail: Mail?
     /// When it comes back to you, how often, which part of your life it's in, the goal it's a step of, who does it, and what proves it's done.
-    var due: Double?, every: String?, area: String?, goal: GoalLink?, who: String?, check: String?, proof: String?, number: String?, prep: Prep?
+    var due: Double?, every: String?, area: String?, goal: GoalLink?, who: String?, check: String?, proof: String?, number: String?, prep: Prep?, cal: CalLink?
     var id: String { key }
     var isIssue: Bool { kind == "issue" && links == nil }
     var isOpen: Bool { kind == "task" && job == nil && (group == "next" || group == "need") }
@@ -54,6 +54,8 @@ struct Job: Codable, Hashable {
 struct Give: Codable, Hashable { var lands: String; var branch: String; var main: String; var github: Bool; var unsaved: Int }
 struct Diff: Codable { var path: String; var text: String }
 /// Something on your calendar. `mine` is a block Docket put there.
+/// The thing on your calendar this gets you ready for.
+struct CalLink: Codable, Hashable { var id: String, title: String, from: Double }
 struct CalEvent: Codable, Hashable, Identifiable { var id: String, title: String, from: Double, to: Double, allDay: Bool, busy: Bool, calendar: String, color: String, mine: String? }
 struct Block: Codable, Hashable, Identifiable { var id: String, task: String, title: String, from: Double, to: Double, why: String, state: String, wrong: String? }
 struct Idea: Codable, Hashable { var text: String, who: String, due: Double, why: String, area: String, task: String? }
@@ -64,7 +66,7 @@ struct Project: Codable, Hashable { var name: String; var color: String; var giv
 struct Source: Codable, Hashable { var ok: Bool; var note: String }
 struct Gone: Codable, Hashable, Identifiable { var key: String, title: String, at: Double, goal: Bool, steps: Int; var id: String { key } }
 struct ListState: Codable, Equatable {
-    var now: Double, items: [Item], runs: [Run], projects: [Project], sources: [String: Source], goals: [Goal]?, areas: [String]?, auto: Bool?, day: Day?, gone: [Gone]?, loop: Loop?
+    var now: Double, items: [Item], runs: [Run], projects: [Project], sources: [String: Source], goals: [Goal]?, areas: [String]?, auto: Bool?, day: Day?, gone: [Gone]?, loop: Loop?, ahead: Ahead?, talk: Talk?
     func result(_ goal: String) -> Moved? { loop?.results.first { $0.goal == goal } }
     func pick(_ key: String) -> Loop.Pick? { loop?.picks.first { $0.key == key } }
     func group(_ g: String) -> [Item] { items.filter { $0.group == g } }
@@ -84,6 +86,7 @@ enum Words {
     }
     static let every = ["day": "every day", "weekday": "every weekday", "week": "every week", "month": "every month"]
     static func count(_ n: Int, _ w: String) -> String { "\(n) \(w)\(n == 1 ? "" : "s")" }
+    static func long(_ min: Double) -> String { let m = Int(min.rounded()), h = m / 60, r = m % 60; return [h > 0 ? "\(h) hr" : "", r > 0 || h == 0 ? "\(r) min" : ""].filter { !$0.isEmpty }.joined(separator: " ") }
     static func num(_ n: Double) -> String { n.formatted(.number.precision(.fractionLength(0...1))) }
     static func date(_ ms: Double) -> String { Date(timeIntervalSince1970: ms / 1000).formatted(.dateTime.month(.abbreviated).day()) }
     static func clock(_ ms: Double) -> String { short(Date(timeIntervalSince1970: ms / 1000).formatted(date: .omitted, time: .shortened)) }
@@ -143,4 +146,20 @@ enum Passage: Equatable {
         }
         if let c = code { out.append(.code(c.joined(separator: "\n"))) }; flush(); return out
     }
+}
+/// The next seven days as one line: calendar, mail, goal steps, to-dos and what Claude does. Worked out on the Mac.
+struct Ahead: Codable, Hashable {
+    struct Thing: Codable, Hashable, Identifiable { var key: String, kind: String, title: String, from: Double, to: Double?, minutes: Double, color: String?, allDay: Bool?, loose: Bool?, fit: Double?, over: String?, help: String?; var id: String { key }; var event: Bool { kind == "event" } }
+    struct Day: Codable, Hashable, Identifiable { var day: String, at: Double, busy: Double, items: [Thing]; var id: Double { at } }
+    struct Mail: Codable, Hashable { var at: Double }
+    var days: [Day], later: [Thing], owed: [Thing], mail: Mail?, held: Bool
+}
+/// What you and Docket said. It lives on the Mac, so both screens show the same conversation.
+struct Talk: Codable, Hashable {
+    struct Did: Codable, Hashable { var text: String, key: String?, bad: Bool? }
+    struct To: Codable, Hashable { var text: String, key: String }
+    struct Said: Codable, Hashable, Identifiable { var id: String, who: String, text: String, at: Double, did: [Did]?, undone: Bool?, undo: Bool?, wait: [String]?, show: String?, to: [To]?, bad: Bool? }
+    var busy: Bool, said: [Said]
+    /// Where an answer you were waiting for wants to take you.
+    func goes(after id: String?) -> String? { guard let l = said.last, l.who == "docket", l.id != id else { return nil }; return l.show }
 }
