@@ -2,19 +2,20 @@
 
 A to-do list for people who work with Claude Code. Your reminders, your goals and your agents' work, in one place, on your Mac and iPhone.
 
-[![Demo: adding a reminder, handing three tasks to agents, checking their proof, then using the iPhone app](docs/demo.webp)](https://jmenzies722.github.io/docket/)
+[![Demo: handing three tasks to agents, answering a question, watching a failed test get fixed, checking the proof, then doing it from an iPhone](docs/demo.webp)](https://jmenzies722.github.io/docket/)
 
-**[Watch it with sound](https://jmenzies722.github.io/docket/)** (49 seconds). The tasks are made up, and a stand-in plays the agents, so they finish much faster than real ones.
+**[Watch it with sound](https://jmenzies722.github.io/docket/)** (33 seconds). The tasks are made up, and a stand-in plays the agents, so they finish much faster than real ones.
 
 - **One thing at a time.** Today shows the next thing to do, and the rest waits.
 - **Type it the way you'd say it.** "Call the bank tomorrow 9am" sets the reminder.
 - **Hand it off.** Give a task to a Claude Code agent. It works in its own copy of your project.
+- **See where it is.** Every agent shows its stage: reading, making, checking, or your turn. The Agents page lists what each one did, and any question it has for you.
 - **Check it before it counts.** You see what changed and which checks Docket saw pass. Nothing is committed, pushed or posted until you approve it.
 - **Goals that move for a reason.** They go up when the real number moves or a step is finished.
 
 Your list is kept on your Mac, with no Docket account and no Docket server. What you give Claude goes to Claude, on your own plan.
 
-<img src="docs/mac.jpg" width="560" alt="Docket on the Mac, with one task on top and the rest underneath"> <img src="docs/iphone.jpg" width="161" alt="Docket on the iPhone, with one task card on top">
+<img src="docs/mac.jpg" width="560" alt="The Agents page on the Mac: what is waiting for you, what is being worked on, and what you kept"> <img src="docs/iphone.jpg" width="161" alt="Docket on the iPhone, with a question from an agent on top">
 
 ## What you need
 
