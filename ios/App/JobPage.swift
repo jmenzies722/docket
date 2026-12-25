@@ -12,10 +12,11 @@ struct JobPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(item.title).font(.ui(25, "Medium", .title)).tracking(-0.3).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
-                Text([job.state == "working" ? "Working now" : item.why, job.state == "working" ? "started \(Words.ago(job.since))" : Words.ago(item.at), item.project].filter { !$0.isEmpty }.joined(separator: ", ")).foregroundStyle(Color.mute)
+                TimelineView(.periodic(from: .now, by: 30)) { t in StateCard(item: item, job: job, now: t.date.timeIntervalSince1970 * 1000) { if asking { ForEach(job.options, id: \.self) { o in Button(o) { tell(o) }.buttonStyle(Main(strong: false)).disabled(busy) }.padding(.top, 6) } } }
                 if job.state == "working" || job.state == "waiting" {
-                    if !job.steps.isEmpty { head("What it's doing"); VStack(alignment: .leading, spacing: 9) { ForEach(Array(job.steps.enumerated()), id: \.offset) { n, s in dot(s, n == job.steps.count - 1) } } }
-                    list("Done means", job.plan); Text(desk ? "It can read the web and write in its own folder. It can't send, post or buy anything." : "It's in its own copy, and ends up in \(place) only if you approve.").foregroundStyle(Color.mute).padding(.top, 8)
+                    list("Done means", job.plan)
+                    if let l = job.log, !l.isEmpty { Story(log: l, going: true, working: job.state == "working") } else if !job.steps.isEmpty { head("What it's doing"); VStack(alignment: .leading, spacing: 9) { ForEach(Array(job.steps.enumerated()), id: \.offset) { n, s in dot(s, n == job.steps.count - 1) } } }
+                    Text(desk ? "It can read the web and write in its own folder. It can't send, post or buy anything." : "It's in its own copy, and ends up in \(place) only if you approve.").foregroundStyle(Color.mute).padding(.top, 8)
                 } else { result }
             }.font(.ui(16)).padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
         }.scrollDismissesKeyboard(.interactively).safeAreaBar(edge: .bottom) { bar }.sheet(item: $open) { DiffView(mac: mac, key: item.key, tree: job.tree, file: $0, desk: desk) }
@@ -23,15 +24,14 @@ struct JobPage: View {
             .toolbar { if item.group == "need", !telling { Menu("More", systemImage: "ellipsis") { Button(job.files.isEmpty ? "Mark done" : "Drop it", role: job.files.isEmpty ? nil : .destructive) { run { await mac.done(item); dismiss() } } }.tint(Color.mute) } }
     }
     @ViewBuilder private var result: some View {
-        if asking { VStack(alignment: .leading, spacing: 12) { Text(item.ask ?? "").font(.ui(17.5, "Medium")).foregroundStyle(Color.ink); ForEach(job.options, id: \.self) { o in Button(o) { tell(o) }.buttonStyle(Main(strong: false)) } }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.dot.opacity(0.14), in: .rect(cornerRadius: 18)) }
         if asking || telling { TextField(asking ? "Or answer in your own words" : "What should change?", text: $words, axis: .vertical).lineLimit(3...8).focused($typing).padding(14).background(Color.panel, in: .rect(cornerRadius: 13)).overlay { RoundedRectangle(cornerRadius: 13).stroke(typing ? Color.blue : Color.line) } }
         if !job.careful.isEmpty, job.state != "kept" { VStack(alignment: .leading, spacing: 5) { Text("Look at this closely").font(.ui(16.5, "Bold")); ForEach(job.careful, id: \.self) { Text($0) } }.foregroundStyle(Color.ink).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.dot.opacity(0.14), in: .rect(cornerRadius: 18)) }
         if !job.summary.isEmpty { Prose(text: job.summary) }
         if let u = item.issue { LinearLink(mac: mac, item: item, issue: u) {} }
         if let u = job.url, let to = URL(string: u), to.scheme == "https" { Button("Open the pull request on GitHub") { openURL(to) }.foregroundStyle(Color.blue).font(.ui(16.5, "Medium")) }
-        if !job.checks.isEmpty { head("Proof"); VStack(spacing: 0) { ForEach(Array(job.checks.enumerated()), id: \.offset) { CheckRow(check: $1) } } } else if job.state == "review", !desk, !job.files.isEmpty { head("Proof"); Text("It didn't run any checks, so read the changes yourself.").foregroundStyle(Color.mute) }
+        if !job.checks.isEmpty { head("Proof"); VStack(spacing: 0) { ForEach(Array(job.checks.enumerated()), id: \.offset) { CheckRow(check: $1) } } }
         if !job.files.isEmpty { head(desk ? "What it wrote" : job.files.count == 1 ? "1 file changed" : "\(job.files.count) files changed"); LazyVStack(spacing: 0) { ForEach(job.files) { f in Button { open = f } label: { FileRow(file: f) }.buttonStyle(.plain) } } }
-        list("What done meant", job.plan)
+        list("Done means", job.plan); if let l = job.log, !l.isEmpty { Story(log: l, going: false, working: false) }
         if job.unsaved > 0 { Text("Its copy didn't have the \(job.unsaved == 1 ? "1 unsaved change" : "\(job.unsaved) unsaved changes") in your project.").foregroundStyle(Color.mute).padding(.top, 6) }
     }
     private func head(_ s: String) -> some View { Text(s).font(.ui(15.5, "Bold", .headline)).foregroundStyle(Color.ink).padding(.top, 10).accessibilityAddTraits(.isHeader) }
@@ -55,7 +55,7 @@ struct JobPage: View {
 }
 struct CheckRow: View {
     var check: Check; @State private var open = false
-    private var look: (Color, String) { switch check.proof { case "ran": (.good, "Passed. Docket saw it run."); case "stale": (.dawn, "Passed, but files changed after it ran."); case "failed": (.bad, "Didn't pass."); default: (.faint, "The agent says so. Docket didn't see it.") } }
+    private var look: (Color, String) { switch check.proof { case "ran": (.good, "Passed. Docket saw it run."); case "stale": (.dawn, "Passed, but files changed after it ran."); case "seen": (.action, "Docket saw it run. Tap to read the result."); case "failed": (.bad, "Didn't pass."); case "open": (.dawn, "Not done, or it couldn't check. The agent says so itself."); default: (.faint, "The agent says so. Docket didn't see it.") } }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button { withAnimation(.snappy) { open.toggle() } } label: {

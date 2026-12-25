@@ -2,13 +2,13 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
-import type { Block, Change, Check, JobView, Lands, Plan, Step } from './types.ts';
+import type { Block, Change, Check, Did, JobView, Lands, Plan, Step } from './types.ts';
 import type { Every } from './when.ts';
 
 /** One task an agent is doing. The copy of the project it works in is data/work/<task id>. */
 export type Job = {
   state: JobView['state']; session: string; begun: boolean; lands: Lands; branch: string; url: string; repo: string; base: string; login: string; queued: number; turns: [number, number][]; pid?: number;
-  /** What to tell the agent when its turn comes. */ say: string; plan: string[]; steps: string[]; ran: { command: string; ok: boolean; at: number; output: string }[];
+  /** What to tell the agent when its turn comes. */ say: string; plan: string[]; steps: string[]; /** Everything it did, oldest first. Work from before Docket kept this has none. */ log?: Did[]; ran: { command: string; ok: boolean; at: number; output: string }[];
   summary: string; ask: string; options: string[]; why: string; checks: Check[]; files: Change[]; careful: string[]; tree: string; unsaved: number;
   desk?: boolean; /** Docket started it by itself. */ auto?: boolean;
   kept?: { how: Lands; before: string; after: string; url?: string };

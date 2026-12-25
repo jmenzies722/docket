@@ -1,7 +1,7 @@
 name: Docket
 options: { bundleIdPrefix: app.docketlist, deploymentTarget: { iOS: "26.1" }, createIntermediateGroups: true }
 settings:
-  base: { SWIFT_VERSION: "5.0", MARKETING_VERSION: "0.7", CURRENT_PROJECT_VERSION: "1", CODE_SIGN_STYLE: Automatic, TARGETED_DEVICE_FAMILY: "1" }
+  base: { SWIFT_VERSION: "5.0", MARKETING_VERSION: "0.8", CURRENT_PROJECT_VERSION: "1", CODE_SIGN_STYLE: Automatic, TARGETED_DEVICE_FAMILY: "1" }
 targets:
   Docket:
     type: application

@@ -29,7 +29,7 @@ const end = (s) => out({ type: 'result', subtype: 'success', is_error: false, re
 `, { mode: 0o755 });
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconst fs = require('fs'); fs.writeFileSync(${JSON.stringify(join(T, 'gh'))}, JSON.stringify({ a: process.argv.slice(2), body: fs.readFileSync(0, 'utf8') })); console.log('https://github.com/me/shared/pull/7');\n`, { mode: 0o755 });
 
-const { Docket } = await import('../lib/docket.ts'), { Store } = await import('../lib/store.ts'), { careful, limits, planOf, prove } = await import('../lib/crew.ts'), { Copy } = await import('../lib/git.ts');
+const { Docket } = await import('../lib/docket.ts'), { Store } = await import('../lib/store.ts'), { careful, kindOf, limits, planOf, prove, rejudge, stageOf, verdict } = await import('../lib/crew.ts'), { Copy } = await import('../lib/git.ts');
 const g = (repo: string, ...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
 let n = 0; const project = () => { const name = 'app' + ++n, p = join(roots, name); mkdirSync(p); execFileSync('git', ['init', '-q', p]); writeFileSync(join(p, 'add.js'), 'broken\n'); writeFileSync(join(p, 'add.test.js'), 'test\n'); g(p, 'add', '-A'); g(p, 'commit', '-qm', 'start'); return { name, p }; };
 const all: any[] = [], fresh = () => { const d = new Docket(new Store(mkdtempSync(join(T, 'd-'))), async () => {}); all.push(d); return d; };
@@ -46,8 +46,25 @@ test('an agent works in its own copy, and only your approval changes the project
   await d.act(h.key, 'undo'); assert.equal(readFileSync(join(p, 'add.js'), 'utf8'), 'broken\n'); assert.equal(readFileSync(join(p, 'notes.txt'), 'utf8'), 'mine'); assert.equal(h.row().group, 'need');
 });
 test('its word is not proof: only a check Docket saw pass counts', async () => {
-  const { name } = project(), i = await (await hand(fresh(), 'fix it', name)).settle(); assert.deepEqual(i.job.checks.map((c: any) => c.proof), ['ran', 'failed', 'said', 'said', 'said']); assert.match(i.why, /a check failed/);
+  const { name } = project(), i = await (await hand(fresh(), 'fix it', name)).settle(); assert.deepEqual(i.job.checks.map((c: any) => c.proof), ['ran', 'failed', 'said', 'seen', 'said']); assert.match(i.why, /a check failed/);
   const ran = [{ command: 'npm test', ok: true, at: 5, output: '' }]; assert.equal(prove([{ what: 'x', command: 'npm test', passed: true }], ran, 9)[0].proof, 'stale'); assert.equal(prove([{ what: 'x', command: 'cd a && npm test', passed: true }], ran, 0)[0].proof, 'said'); assert.deepEqual(prove(null as any, ran, 0), []);
+});
+test('an agent that admits what it could not check is not treated as a failure', () => {
+  const ran = [{ command: 'npm test', ok: true, at: 5, output: '' }, { command: 'npm test | tail -1', ok: true, at: 6, output: '2 failing' }, { command: 'lint', ok: false, at: 7, output: '' }], of = (command: string, passed: boolean, last = 0) => prove([{ what: 'x', command, passed }], ran, last)[0].proof;
+  assert.equal(of('', false), 'open'); assert.equal(of('npm test', false), 'open'); assert.equal(of('npm test | tail -1', false), 'failed', 'it ran, and the agent says it failed'); assert.equal(of('lint', true), 'failed', 'saying it passed never hides a failure'); assert.equal(of('npm test | tail -1', true), 'seen'); assert.equal(of('npm test | tail -1', true, 9), 'said', 'files changed since');
+  const j = { state: 'review', desk: true, files: [1], log: [], turns: [], ran, checks: [{ what: 'a', command: '', proof: 'failed' }, { what: 'b', command: 'lint', proof: 'failed' }, { what: 'c', command: 'npm test | tail -1', proof: 'said', output: 'kept' }] } as any; rejudge(j); assert.deepEqual(j.checks.map((c: any) => c.proof), ['open', 'failed', 'seen']); assert.equal(j.checks[2].output, 'kept'); rejudge(j); assert.deepEqual(j.checks.map((c: any) => c.proof), ['open', 'failed', 'seen']);
+  j.checks.splice(1, 1); assert.equal(verdict(j)?.tone, 'look'); assert.match(verdict(j)!.text, /One thing isn’t done/);
+});
+test('you can see what stage it is at, what it did, and whose turn it is', async () => {
+  assert.equal(kindOf('Edit', {}), 'make'); assert.equal(kindOf('Bash', { command: 'cd app && npm test' }), 'check'); assert.equal(kindOf('Bash', { command: 'cat tests/a.test.ts' }), 'look'); assert.equal(kindOf('Bash', { command: 'node make.js' }, 'make'), 'make'); assert.equal(kindOf('Read', {}, 'you'), 'look');
+  const { name } = project(), d = fresh(), h = await hand(d, 'fix it', name), i = await h.settle(), checks = i.job.log.filter((x: any) => x.kind === 'check'); assert.equal(i.job.stage, 'yours'); assert.deepEqual(checks.map((x: any) => x.ok), [true, false, true]); assert.equal(i.job.verdict.tone, 'bad'); assert.ok(i.job.worked > 0);
+  const j = (more: object) => ({ state: 'review', files: [1], checks: [], turns: [[10, 0]], log: [], ...more }) as any, c = (...p: string[]) => p.map((proof) => ({ what: '', command: '', proof }));
+  assert.equal(stageOf(j({ state: 'waiting' })), 'line'); assert.equal(stageOf(j({ state: 'working', log: [{ at: 5, kind: 'check' }] })), 'look', 'a new go starts over'); assert.equal(stageOf(j({ state: 'working', log: [{ at: 11, kind: 'make' }, { at: 12, kind: 'you' }] })), 'make'); assert.equal(stageOf(j({ state: 'working', log: undefined })), 'look');
+  assert.equal(verdict(j({ checks: c('ran', 'ran') }))?.text, 'Docket saw both checks pass.'); assert.equal(verdict(j({ checks: c('ran', 'said') }))?.text, 'Docket saw 1 of 2 checks pass. The other one is the agent’s word.'); assert.equal(verdict(j({ checks: c('ran', 'stale') }))?.tone, 'look'); assert.equal(verdict(j({}))?.tone, 'look'); assert.equal(verdict(j({ state: 'working' })), undefined);
+});
+test('what you told it is part of its story, and only kept work counts for the week', async () => {
+  const { name } = project(), d = fresh(), h = await hand(d, 'ask me first', name); await h.settle(); await d.act(h.key, 'tell', 'Green'); const i = await h.settle(); assert.ok(i.job.log.some((x: any) => x.kind === 'you' && x.text === 'Green')); assert.equal(d.state().week.kept, 0); assert.ok(d.state().week.worked > 0);
+  await d.act(h.key, 'approve', i.job.tree); assert.equal(d.state().week.kept, 1); await d.act(h.key, 'undo'); assert.equal(d.state().week.kept, 0);
 });
 test('it starts sealed off: own folder, no keys, no git, no other tools', async () => {
   const { name } = project(), d = fresh(), h = await hand(d, 'fix it', name); await h.settle(); const c = readFileSync(join(T, 'calls'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((x) => x.cwd.includes(h.t.id));
@@ -61,7 +78,7 @@ test('a question waits for you, and your answer goes to the same agent', async (
   const calls = readFileSync(join(T, 'calls'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((x) => x.cwd.includes(h.t.id)); assert.equal(calls[1].a[calls[1].a.indexOf('--resume') + 1], calls[0].a[calls[0].a.indexOf('--session-id') + 1]); assert.equal(calls[1].say, 'Green');
 });
 test('two agents at once, the rest wait their turn', async () => {
-  const { name } = project(), d = fresh(), hs = []; for (let k = 0; k < 4; k++) hs.push(await hand(d, `slowly fix part ${k}`, name)); const on = () => hs.filter((h) => h.t.job.state === 'working').length; assert.equal(on(), 2); assert.equal(hs[3].row().why, 'Waiting for a free agent'); await until(() => { assert.ok(on() <= 2); return hs.every((h) => h.t.job.state === 'review'); });
+  const { name } = project(), d = fresh(), hs = []; for (let k = 0; k < 4; k++) hs.push(await hand(d, `slowly fix part ${k}`, name)); const on = () => hs.filter((h) => h.t.job.state === 'working').length; assert.equal(on(), 2); assert.equal(hs[3].row().why, 'Waiting for a free agent'); assert.deepEqual(hs.map((h) => h.row().job.place), [undefined, undefined, 1, 2]); await until(() => { assert.ok(on() <= 2); return hs.every((h) => h.t.job.state === 'review'); });
 });
 test('stopping, running out of time and hitting a limit all say so', async () => {
   const { name } = project(), d = fresh(), a = await hand(d, 'run forever', name); await until(() => a.t.job.begun); await assert.rejects(() => d.act(a.key, 'done'), /Stop it first/); await d.act(a.key, 'stop'); assert.equal((await a.settle()).why, 'You stopped it');

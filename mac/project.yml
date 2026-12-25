@@ -1,7 +1,7 @@
 name: DocketMac
 options: { bundleIdPrefix: app.docketlist, deploymentTarget: { macOS: "26.0" }, createIntermediateGroups: true }
 settings:
-  base: { SWIFT_VERSION: "5.0", MARKETING_VERSION: "0.7", CURRENT_PROJECT_VERSION: "1", CODE_SIGN_STYLE: Manual, CODE_SIGN_IDENTITY: "-", ENABLE_USER_SCRIPT_SANDBOXING: NO }
+  base: { SWIFT_VERSION: "5.0", MARKETING_VERSION: "0.8", CURRENT_PROJECT_VERSION: "1", CODE_SIGN_STYLE: Manual, CODE_SIGN_IDENTITY: "-", ENABLE_USER_SCRIPT_SANDBOXING: NO }
 targets:
   Docket:
     type: application

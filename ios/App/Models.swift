@@ -28,8 +28,14 @@ struct Mail: Codable, Hashable { var from: String; var subject: String; var url:
 struct Issue: Codable, Hashable { var id: String; var name: String; var url: String }
 struct Check: Codable, Hashable { var what: String; var command: String; var proof: String; var output: String? }
 struct Change: Codable, Hashable, Identifiable { var path: String; var add: Int; var del: Int; var how: String; var id: String { path } }
+/// One thing an agent did. `ok` is set on a check once it ends.
+struct Did: Codable, Hashable { var at: Double; var text: String; var kind: String; var ok: Bool? }
+/// What Docket itself can say about finished work.
+struct Verdict: Codable, Hashable { var tone: String; var text: String }
 struct Job: Codable, Hashable {
     var state: String, lands: String, branch: String, since: Double, plan: [String], steps: [String], summary: String, options: [String], checks: [Check], files: [Change], careful: [String], tree: String, unsaved: Int, url: String?, desk: Bool?
+    /// Nil from a Mac that doesn't send these yet.
+    var stage: String?, log: [Did]?, worked: Double?, place: Int?, limit: Double?, verdict: Verdict?
 }
 struct Give: Codable, Hashable { var lands: String; var branch: String; var main: String; var github: Bool; var unsaved: Int }
 struct Diff: Codable { var path: String; var text: String }

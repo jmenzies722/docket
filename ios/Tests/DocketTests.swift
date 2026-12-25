@@ -26,6 +26,13 @@ final class Stub: URLProtocol {
         Stub.answer = { _ in (200, self.job) }; let m = mac(); await m.look(); let i = m.state!.items[0], j = i.job!; XCTAssertEqual(j.checks.first?.proof, "ran"); XCTAssertEqual(m.state?.projects.first?.give?.unsaved, 2)
         nonisolated(unsafe) var sent = ""; Stub.answer = { sent = self.body($0); return (200, #"{"said":"Added to main."}"#) }; let ok = await m.approve(i, j); XCTAssertTrue(ok); XCTAssertTrue(sent.contains(#""value":"abc""#), sent); XCTAssertTrue(sent.contains(#""action":"approve""#)); XCTAssertEqual(m.toast, "Added to main."); XCTAssertEqual(m.lastDone, "task:9")
     }
+    func testSaysWhereAnAgentIs() throws {
+        let read = { (more: String) in try JSONDecoder().decode(Job.self, from: Data(#"{"state":"review","lands":"local","branch":"main","since":0,"plan":[],"steps":[],"summary":"","options":[],"checks":[],"files":[],"careful":[],"tree":"","unsaved":0\#(more)}"#.utf8)) }
+        let old = try read(""); XCTAssertNil(old.stage); XCTAssertEqual(old.headline, "Ready to review"); XCTAssertEqual(old.spent(5), "", "an older Mac doesn't say how long it took")
+        var j = try read(#","stage":"yours","worked":1320000,"verdict":{"tone":"good","text":"Docket saw both checks pass."},"log":[{"at":1,"text":"a","kind":"look"},{"at":2,"text":"b","kind":"make"}]"#)
+        XCTAssertEqual(j.part, 3); XCTAssertEqual([0, 1, 2].map(j.did), [true, true, false], "a part it skipped isn't shown as done"); XCTAssertEqual(j.spent(0), "Took 22 min"); XCTAssertEqual(j.tone, "good")
+        j.state = "question"; XCTAssertEqual(j.part, 1); XCTAssertEqual(j.tone, "look"); j.state = "waiting"; j.stage = "line"; j.place = 2; XCTAssertEqual(j.part, -1); XCTAssertEqual(j.headline, "Number 2 in line"); j.state = "working"; j.stage = "check"; j.worked = 0; XCTAssertEqual(j.headline, "Checking its work"); XCTAssertEqual(j.spent(120_000), "2 min so far")
+    }
     func testSaysWhyAnAgentCouldNotStart() async { Stub.answer = { _ in (200, #"{"note":"Pick a project first."}"#) }; let m = mac(); let ok = await m.add("x", give: true); XCTAssertTrue(ok); XCTAssertEqual(m.toast, "Added. Pick a project first.") }
     func testReadsTheChanges() async { nonisolated(unsafe) var asked = ""; Stub.answer = { asked = $0.url!.absoluteString; return (200, #"{"files":[{"path":"a b.js","text":"+x"}]}"#) }; let m = mac(); let d = await m.diff("task:9"); XCTAssertEqual(d?.first?.text, "+x"); XCTAssertTrue(asked.contains("key=task")) }
     func testOnlyTrustsTheMacItMet() { let p = Pin(); XCTAssertTrue(p.allow("one")); XCTAssertTrue(p.allow("one")); XCTAssertFalse(p.allow("two")); XCTAssertTrue(p.refused); XCTAssertEqual(p.known, "one"); p.known = nil; XCTAssertTrue(p.allow("two")) }

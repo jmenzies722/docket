@@ -3,9 +3,17 @@ export type Link = { label: string; note: string; url: string; bad?: boolean };
 /** Where approved work goes: a branch on this Mac, or a new pull request. */
 export type Lands = 'local' | 'pr';
 /** ran: Docket saw this command pass after the last change. said: only the agent's word. */
-export type Check = { what: string; command: string; proof: 'ran' | 'stale' | 'failed' | 'said'; output?: string };
+/** ran: Docket saw it pass. stale: it passed, then files changed. seen: Docket saw it run, but the exit code can't say if it passed. failed: Docket saw it fail, or it ran and the agent says it failed. open: the agent says it isn't done, or couldn't be checked. said: only the agent's word. */
+export type Check = { what: string; command: string; proof: 'ran' | 'stale' | 'seen' | 'failed' | 'open' | 'said'; output?: string };
 export type Change = { path: string; add: number; del: number; how: 'new' | 'gone' | 'changed' };
+/** One thing an agent did, in plain words. `ok` is set on a check once it ends. `you` is something you told it. */
+export type Did = { at: number; text: string; kind: 'look' | 'make' | 'check' | 'you'; ok?: boolean };
+/** Where the work is. `yours`: it's waiting for you, whatever the reason. */
+export type Stage = 'line' | 'look' | 'make' | 'check' | 'yours';
+/** What Docket itself can say about finished work, apart from what the agent says. */
+export type Verdict = { tone: 'good' | 'read' | 'look' | 'bad'; text: string };
 export type JobView = {
+  stage: Stage; log: Did[]; /** Time it worked in goes that have ended, in ms. */ worked: number; /** Its place in line, from 1. */ place?: number; /** The longest one go can last, in minutes. */ limit: number; verdict?: Verdict;
   state: 'waiting' | 'working' | 'question' | 'review' | 'stuck' | 'kept'; lands: Lands; branch: string; since: number; plan: string[]; steps: string[];
   summary: string; options: string[]; checks: Check[]; files: Change[]; careful: string[]; tree: string; unsaved: number; url?: string; resume?: string; /** Research and writing in Docket's own folder, not in a code project. */ desk?: boolean;
 };
@@ -35,4 +43,6 @@ export type Project = { name: string; path: string | null; color: string; give?:
 export type Source = { ok: boolean; note: string };
 /** Something you deleted. It can come back for 30 days. */
 export type GoneView = { key: string; title: string; at: number; goal: boolean; steps: number };
-export type State = { gone: GoneView[]; now: number; items: Item[]; runs: Run[]; projects: Project[]; sources: Record<string, Source>; goals: GoalView[]; areas: string[]; auto: boolean; day: DayView };
+/** The last seven days: what agents finished that you kept, and how long they worked. */
+export type Week = { kept: number; worked: number };
+export type State = { week: Week; gone: GoneView[]; now: number; items: Item[]; runs: Run[]; projects: Project[]; sources: Record<string, Source>; goals: GoalView[]; areas: string[]; auto: boolean; day: DayView };

@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { areaOf, AREAS, isArea } from './areas.ts';
 import { CONFIG } from './config.ts';
-import { brief, Crew, Oops } from './crew.ts';
+import { brief, Crew, Oops, stageOf, verdict } from './crew.ts';
 import { Days, dayStart } from './day.ts';
 import { pullItems, pulls, type Pull } from './github.ts';
 import { Goals } from './goals.ts';
@@ -75,7 +75,9 @@ export class Docket extends EventEmitter {
     for (const g of goals) if (g.state === 'review' || g.state === 'stuck' || (g.state === 'on' && g.progress >= 1)) items.push({ key: 'goal:' + g.id, kind: 'goal', group: 'need', title: g.title, project: '', area: g.area, at: g.at, why: g.state === 'review' ? 'The plan is ready for you' : g.state === 'stuck' ? "Couldn't make the plan" : g.measure ? 'You hit your number' : 'Every step is done. Did you get there?' });
     items.push(...this.days.row(now)); const tonight = dayStart(now) + DAY, soon = (i: Item) => !i.due ? 1 : i.due < tonight ? 0 : 2; const rank = { need: 0, work: 1, next: 2, done: 3 }; items.sort((a, b) => rank[a.group] - rank[b.group] || (a.group === 'next' ? Number(b.kind === 'task') - Number(a.kind === 'task') : 0) || (a.group === 'next' ? soon(a) - soon(b) || (a.due && b.due ? a.due - b.due : 0) : 0) || b.at - a.at);
     const runs = [...this.#found.runs.filter((r) => !mine.has(r.key)), ...this.store.data.tasks.flatMap((t) => (t.job?.turns ?? []).filter(([a, b]) => (b || now) >= dayStart(now)).map(([a, b], i, l) => ({ key: 'task:' + t.id, from: Math.max(a, dayStart(now)), to: b || now, title: t.text, state: !b ? 'live' as const : i === l.length - 1 && ['question', 'review', 'stuck'].includes(t.job!.state) ? 'need' as const : 'quiet' as const })))];
-    return { gone: this.store.data.gone.filter((g) => now - g.at < 30 * DAY).map((g) => ({ key: g.key, title: g.title, at: g.at, goal: !!g.goal, steps: g.goal ? g.tasks.length : 0 })), now, items, runs, goals, areas: [...AREAS], auto: this.store.data.auto, day: this.days.view(now), projects: this.projects(), sources: {
+    // A go that's still running isn't counted yet, so this only changes when something ends.
+    const since = now - 7 * DAY, week = { kept: this.store.data.tasks.filter((t) => t.job?.kept && (t.done ?? 0) > since).length, worked: this.store.data.tasks.flatMap((t) => t.job?.turns ?? []).reduce((n, [a, b]) => n + (b > since ? b - Math.max(a, since) : 0), 0) };
+    return { week, gone: this.store.data.gone.filter((g) => now - g.at < 30 * DAY).map((g) => ({ key: g.key, title: g.title, at: g.at, goal: !!g.goal, steps: g.goal ? g.tasks.length : 0 })), now, items, runs, goals, areas: [...AREAS], auto: this.store.data.auto, day: this.days.view(now), projects: this.projects(), sources: {
       'Claude Code': { ok: this.#found.ok, note: this.#found.ok ? '' : "Claude Code isn't answering. Open it once, then try again." },
       GitHub: { ok: !!this.#pulls, note: this.#pulls ? '' : "GitHub isn't connected. Run gh auth login in your terminal." }, ...(this.linear.on ? { Linear: { ok: !this.linear.trouble, note: this.linear.trouble } } : {}), ...(this.mails.on ? { Gmail: { ok: !this.mails.trouble, note: this.mails.trouble } } : {}) } };
   }
@@ -90,13 +92,14 @@ export class Docket extends EventEmitter {
   /** An issue becomes a task of yours the moment you do something with it. The two stay one row. */
   #take(i: Issue): Task { const t = this.store.add(i.title, this.#folder(i)); t.issue = { id: i.id, name: i.name, url: i.url, about: i.about.slice(0, 12_000) }; this.store.save(); return t; }
   #jobRow(t: Task): Item {
-    const j = t.job!, bad = j.checks.filter((c) => c.proof === 'failed').length, seen = j.checks.filter((c) => c.proof === 'ran').length;
+    const j = t.job!, bad = j.checks.filter((c) => c.proof === 'failed').length, seen = j.checks.filter((c) => c.proof === 'ran').length, open = j.checks.filter((c) => c.proof === 'open').length;
     const why = j.state === 'waiting' ? 'Waiting for a free agent' : j.state === 'working' ? j.steps.at(-1) ?? 'Getting started' : j.state === 'question' ? 'Has a question' : j.state === 'stuck' ? j.why || 'Got stuck'
-      : bad ? `Finished, but ${bad === 1 ? 'a check' : `${bad} checks`} failed` : !j.files.length ? 'Finished, nothing changed' : j.desk ? 'Ready to read' : seen ? 'Ready to review, checks passed' : 'Ready to review, not confirmed by a check';
+      : bad ? `Finished, but ${bad === 1 ? 'a check' : `${bad} checks`} failed` : !j.files.length ? 'Finished, nothing changed' : open ? `Ready to ${j.desk ? 'read' : 'review'}, ${open === 1 ? 'one thing' : `${open} things`} still open` : j.desk ? 'Ready to read' : seen ? `Ready to review, ${seen === j.checks.length ? 'checks passed' : `${seen} of ${j.checks.length} checks passed`}` : 'Ready to review, not confirmed by a check';
     return { key: 'task:' + t.id, kind: 'task', group: j.state === 'working' ? 'work' : j.state === 'waiting' ? 'next' : 'need', title: t.text, project: t.project, why, at: j.turns.at(-1)?.[1] || j.turns.at(-1)?.[0] || j.queued, ask: j.ask || undefined, job: this.#view(t), issue: this.#issue(t), ...this.#life(t) };
   }
   #view(t: Task): JobView | undefined {
-    const j = t.job; if (!j) return; return { state: j.state, lands: j.lands, branch: j.branch, since: j.turns.at(-1)?.[0] ?? j.queued, plan: j.plan, steps: j.steps, summary: j.summary, options: j.options, checks: j.checks, files: j.files.slice(0, 200), careful: j.careful, tree: j.tree, unsaved: j.unsaved, url: j.kept?.url, resume: this.crew.resume(t), desk: j.desk };
+    const j = t.job; if (!j) return; return { state: j.state, lands: j.lands, branch: j.branch, since: j.turns.at(-1)?.[0] ?? j.queued, plan: j.plan, steps: j.steps, summary: j.summary, options: j.options, checks: j.checks, files: j.files.slice(0, 200), careful: j.careful, tree: j.tree, unsaved: j.unsaved, url: j.kept?.url, resume: this.crew.resume(t), desk: j.desk,
+      stage: stageOf(j), log: (j.log ?? []).slice(-40), worked: j.turns.reduce((n, [a, b]) => n + (b ? b - a : 0), 0), limit: CONFIG.minutes, verdict: verdict(j), ...(j.state === 'waiting' ? { place: this.store.data.tasks.filter((x) => x.job?.state === 'waiting' && !x.done && x.job.queued <= j.queued).length } : {}) };
   }
 
   /** `cwd` is the folder a session was in when it added this. `phone` is for one written while the phone was away: when it was typed, so "tomorrow" means what it meant then, and its own name, so sending it twice adds it once. */

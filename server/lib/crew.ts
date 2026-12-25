@@ -8,7 +8,7 @@ import { CONFIG } from './config.ts';
 import { Copy, git, gitMust, run } from './git.ts';
 import { where } from './repos.ts';
 import type { Job, Store, Task } from './store.ts';
-import type { Change, Check, Lands } from './types.ts';
+import type { Change, Check, Did, Lands, Stage, Verdict } from './types.ts';
 
 export class Oops extends Error {}
 const DAY = 86_400_000, squash = (s: string) => s.replace(/\s+/g, ' ').trim(), cut = (s: string, n: number) => s.length > n ? s.slice(0, n).trimEnd() + '…' : s;
@@ -18,7 +18,7 @@ const SCHEMA = { type: 'object', additionalProperties: false, required: ['outcom
   summary: { type: 'string', description: 'What you did or found, for someone reading on a phone. Lead with the result. Plain words, under 90 words. Say what is not done or not checked. If this is a later round, cover everything your copy now changes, not only this round.' },
   question: { type: 'string', description: 'The one decision you need, if outcome is question. Otherwise empty.' },
   options: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'Short answers they can pick, your recommendation first. Empty unless outcome is question.' },
-  checks: { type: 'array', maxItems: 6, items: { type: 'object', additionalProperties: false, required: ['what', 'command', 'passed'], properties: { what: { type: 'string', description: 'What this shows, in plain words' }, command: { type: 'string', description: 'The exact Bash command you ran for it, copied word for word. Empty if there was none.' }, passed: { type: 'boolean' } } } } } };
+  checks: { type: 'array', maxItems: 6, items: { type: 'object', additionalProperties: false, required: ['what', 'command', 'passed'], properties: { what: { type: 'string', description: 'What this shows, in plain words' }, command: { type: 'string', description: 'The exact Bash command you ran for it, copied word for word. Empty if there was none.' }, passed: { type: 'boolean', description: 'False if it failed, or if you could not do it. Then say why in "what".' } } } } } };
 
 const RULES = (name: string, from: string) => `You are doing one task from someone's todo list, in your own copy of their project "${name}", which starts from ${from}. Nobody is watching. They will read your result on a phone, then approve it or send it back.
 
@@ -66,16 +66,38 @@ export function step(name: string, i: any): string {
   if (name === 'Bash') return cut(squash(i.description || i.command || ''), 90);
   return ({ Read: `Reading ${base(i.file_path)}`, Edit: `Changing ${base(i.file_path)}`, Write: `Writing ${base(i.file_path)}`, Grep: `Looking for ${cut(String(i.pattern ?? ''), 50)}`, Glob: 'Looking through the files', WebSearch: `Searching for ${cut(String(i.query ?? ''), 60)}`, WebFetch: `Reading ${host(i.url)}` } as Record<string, string>)[name] ?? '';
 }
+/** Which part of the work a step belongs to. Reading a test file isn't running it. A command that's neither leaves the work where it was. */
+export function kindOf(name: string, i: any, was: Did['kind'] = 'look'): Did['kind'] {
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) return 'make'; if (name !== 'Bash') return 'look';
+  const c = squash(String(i?.command ?? '')).replace(/^(cd [^&;|]+&& ?)+/, '');
+  if (!/^(cat|ls|sed|head|tail|e?grep|rg|find|git|wc|echo|pwd|mkdir|cp|mv|rm|touch|which|npm (i|ci|install)|pip install)\b/.test(c) && /\b(tests?|spec|jest|vitest|pytest|lint|eslint|ruff|mypy|tsc|typecheck|clippy|vet|check|build|verify)\b/i.test(c)) return 'check';
+  return was === 'you' ? 'look' : was;
+}
+/** Where the work is now. A new go starts over at reading. */
+export const stageOf = (j: Job): Stage => j.state === 'waiting' ? 'line' : j.state !== 'working' ? 'yours' : ((j.log ?? []).findLast((d) => d.kind !== 'you' && d.at >= (j.turns.at(-1)?.[0] ?? 0))?.kind as Stage | undefined) ?? 'look';
+/** What Docket can vouch for. It never repeats the agent's own opinion of its work. */
+export function verdict(j: Job): Verdict | undefined {
+  if (j.state !== 'review' && j.state !== 'kept') return; const n = j.checks.length, of = (p: Check['proof']) => j.checks.filter((c) => c.proof === p).length, bad = of('failed'), ran = of('ran'), left = n - ran;
+  if (!j.files.length) return { tone: 'look', text: 'It finished without changing anything.' }; if (bad) return { tone: 'bad', text: `${bad === 1 ? 'A check' : `${bad} checks`} didn’t pass. Look before you ${j.desk ? 'keep' : 'add'} it.` };
+  if (of('open')) return { tone: 'look', text: `${of('open') === 1 ? 'One thing isn’t' : `${of('open')} things aren’t`} done or couldn’t be checked. The agent says so below.` };
+  if (of('stale')) return { tone: 'look', text: 'It changed files after its last check, so nothing proves the final version.' }; if (n && !left) return { tone: 'good', text: n === 1 ? 'Docket saw its check pass.' : `Docket saw ${n === 2 ? 'both' : `all ${n}`} checks pass.` };
+  if (ran) return { tone: 'good', text: `Docket saw ${ran} of ${n} checks pass. ${left === 1 ? 'The other one is' : 'The others are'} the agent’s word.` };
+  if (of('seen')) return { tone: j.desk ? 'read' : 'look', text: 'Docket watched its checks run. The results are below for you to read.' };
+  return { tone: j.desk ? 'read' : 'look', text: j.desk ? 'Nothing here proves itself, so read it before you keep it.' : 'Docket saw no check pass, so read the changes yourself.' };
+}
 export const planOf = (text: string): string[] => { const at = text.search(/done means:?/i); return at < 0 ? [] : text.slice(at).split('\n').flatMap((l) => { const m = /^\s*(?:[-*•]|\d+[.)])\s+(.+)/.exec(l); return m ? [cut(m[1].replace(/\*\*|`/g, ''), 200)] : []; }).slice(0, 5); };
 /** Match each thing the agent claims against what Docket saw it run. A claim with nothing behind it is shown as just that. */
 export function prove(claims: any[], ran: Job['ran'], lastChange: number): Check[] {
   return (Array.isArray(claims) ? claims : []).slice(0, 6).map((c) => {
     const command = squash(String(c?.command ?? '')), what = cut(squash(String(c?.what ?? 'Checked')), 200), hit = command ? ran.findLast((r) => squash(r.command) === command) ?? ran.findLast((r) => squash(r.command).endsWith('&& ' + command)) : undefined;
     // After a pipe or a semicolon the exit code can belong to something else, so it proves nothing.
-    const clear = hit && !/[|;\n]|&\s*$/.test(hit.command.replaceAll('&&', '')), proof: Check['proof'] = c?.passed === false || (clear && !hit.ok) ? 'failed' : !clear ? 'said' : hit.at < lastChange ? 'stale' : 'ran';
+    const clear = hit && !/[|;\n]|&\s*$/.test(hit.command.replaceAll('&&', '')), no = c?.passed === false, old = !!hit && hit.at < lastChange;
+    const proof: Check['proof'] = (clear && !hit.ok) || (no && hit && !clear) ? 'failed' : no ? 'open' : clear ? old ? 'stale' : 'ran' : hit && !old ? 'seen' : 'said';
     return { what, command: cut(command, 300), proof, output: hit?.output };
   });
 }
+/** Work finished before Docket told a failed check from one the agent couldn't do. Judges it again from what's kept. */
+export function rejudge(j: Job) { j.checks = j.checks.map((c) => c.proof !== 'failed' && c.proof !== 'said' ? c : { ...prove([{ ...c, command: j.ran.findLast((r) => c.command && cut(squash(r.command), 300) === c.command)?.command ?? c.command, passed: c.proof === 'said' }], j.ran, 0)[0], output: c.output }); }
 /** Things worth a second look before you approve: files that run by themselves, dropped tests, and anything shaped like a key. */
 export function careful(files: Change[], added: { path: string; text: string }[]): string[] {
   const out: string[] = [], runs = files.filter((f) => f.how !== 'gone' && /^\.github\/|^\.husky\/|(^|\/)(\.claude\/|\.vscode\/|\.mcp\.json$|\.envrc$|\.npmrc$|\.gitattributes$|package\.json$|Makefile$|Dockerfile$|Package\.swift$|project\.yml$|[^/]+\.(sh|command|ya?ml|tf)$)/.test(f.path)), gone = files.filter((f) => f.how === 'gone' && /test|spec/i.test(f.path));
@@ -90,7 +112,7 @@ export const brief = (t: Task) => t.mail ? `${t.text}\n\nThis is about an email 
 
 export class Crew {
   store: Store; changed: () => void; #live = new Map<string, { p: ChildProcess; stopped: string }>(); #ready = new Set<string>(); #lock: Promise<unknown> = Promise.resolve(); #closed = false; #work: string;
-  constructor(store: Store, dir: string, changed: () => void) { this.store = store; this.#work = join(dir, 'work'); this.changed = changed; }
+  constructor(store: Store, dir: string, changed: () => void) { this.store = store; this.#work = join(dir, 'work'); this.changed = changed; for (const t of store.data.tasks) if (t.job) rejudge(t.job); }
   /** Where work that isn't code lives: one folder for each goal, one for everything else. Git keeps its history, so "take it back out" works here too. */
   async desk(t: Task): Promise<string> {
     const path = join(this.store.dir, 'files', t.goal ?? 'tasks'); if (existsSync(join(path, '.git'))) return path; mkdirSync(path, { recursive: true, mode: 0o700 }); await gitMust(path, 'init', '-q', '-b', 'main'); await gitMust(path, '-c', 'user.name=Docket', '-c', 'user.email=docket@localhost', 'commit', '-q', '--allow-empty', '-m', 'Start'); return path;
@@ -117,13 +139,13 @@ export class Crew {
     if (lands === 'pr' && !w.github) throw new Oops(`${t.project} isn't on GitHub, so it can't be a pull request.`); if (lands === 'local' && !w.branch) throw new Oops(`${t.project} isn't on a branch right now. Switch to one first.`);
     const unsaved = lands === 'local' ? (await git(path, '--no-optional-locks', 'status', '--porcelain')).out.split('\n').filter(Boolean).length : 0;
     rmSync(this.copy(t.id).dir, { recursive: true, force: true }); if (!extra.desk) this.store.data.lands[t.project] = lands;
-    t.job = { state: 'waiting', session: randomUUID(), begun: false, lands, branch: lands === 'pr' ? w.main : w.branch, url: w.github, repo: path, base: '', login: extra.desk ? CONFIG.loginForWords(t.text + (extra.about ?? '')) : CONFIG.loginFor(path), ...(extra.desk ? { desk: true } : {}), ...(extra.auto ? { auto: true } : {}), queued: Date.now(), turns: [], say: brief(t) + (extra.about ?? ''), plan: [], steps: [], ran: [], summary: '', ask: '', options: [], why: '', checks: [], files: [], careful: [], tree: '', unsaved };
+    t.job = { state: 'waiting', session: randomUUID(), begun: false, lands, branch: lands === 'pr' ? w.main : w.branch, url: w.github, repo: path, base: '', login: extra.desk ? CONFIG.loginForWords(t.text + (extra.about ?? '')) : CONFIG.loginFor(path), ...(extra.desk ? { desk: true } : {}), ...(extra.auto ? { auto: true } : {}), queued: Date.now(), turns: [], say: brief(t) + (extra.about ?? ''), plan: [], steps: [], log: [], ran: [], summary: '', ask: '', options: [], why: '', checks: [], files: [], careful: [], tree: '', unsaved };
     this.#save(); this.#pump();
   }
   /** Answer it, send it back, or tell it to carry on. The same agent picks up where it stopped. */
   tell(t: Task, text: string) {
     const j = t.job; if (!j || !['question', 'review', 'stuck'].includes(j.state)) throw new Oops("The agent isn't waiting for you on this one."); if (!text.trim()) throw new Oops('Say what to change first.');
-    Object.assign(j, { state: 'waiting', say: text.trim().slice(0, 4000), queued: Date.now(), why: '', ask: '', options: [] }); this.#save(); this.#pump();
+    j.log = [...(j.log ?? []), { at: Date.now(), kind: 'you' as const, text: cut(squash(text), 200) }].slice(-60); Object.assign(j, { state: 'waiting', say: text.trim().slice(0, 4000), queued: Date.now(), why: '', ask: '', options: [] }); this.#save(); this.#pump();
   }
   stop(t: Task) { const l = this.#live.get(t.id), j = t.job; if (l) { l.stopped = 'You stopped it'; this.#end(l.p); } else if (j?.state === 'waiting') { Object.assign(j, { state: 'stuck', why: 'You stopped it before it began' }); this.#save(); } else throw new Oops("Nothing is running on this one."); }
   #end(p: ChildProcess) { const kill = (s: NodeJS.Signals) => { try { process.kill(-p.pid!, s); } catch { /* it's gone */ } }; kill('SIGTERM'); setTimeout(() => { if (p.exitCode === null && p.signalCode === null) kill('SIGKILL'); }, 5000).unref(); }
@@ -147,16 +169,16 @@ export class Crew {
     const from = j.lands === 'pr' ? `the ${j.branch} branch on GitHub` : `their ${j.branch} branch`;
     const args = ['-p', '--output-format', 'stream-json', '--verbose', ...(j.begun ? ['--resume', j.session] : ['--session-id', j.session]), '--permission-mode', 'acceptEdits', '--permission-prompts', 'none', '--strict-mcp-config', '--setting-sources', 'project', '--settings', JSON.stringify(limits(c, j.login, j.desk)), '--append-system-prompt', j.desk ? DESK : RULES(t.project, from), '--json-schema', JSON.stringify(SCHEMA)];
     const p = spawn('claude', args, { cwd: c.work, env: clean(c, j.login), detached: true, stdio: ['pipe', 'pipe', 'pipe'] }), me = { p, stopped: '' }; this.#live.set(t.id, me); j.pid = p.pid; j.steps = []; this.#save();
-    p.stdin.on('error', () => {}); p.stdin.end(say); let err = '', end: any = null; const open = new Map<string, string>(); p.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
+    p.stdin.on('error', () => {}); p.stdin.end(say); let err = '', end: any = null; const open = new Map<string, string>(), runs = new Map<string, Did>(); p.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
     const timer = setTimeout(() => { me.stopped = `It ran out of time after ${CONFIG.minutes} minutes`; this.#end(p); }, CONFIG.minutes * 60_000); let told = 0; const before = j.plan;
     const lines = createInterface({ input: p.stdout }); lines.on('line', (l) => {
       let d: any; try { d = JSON.parse(l); } catch { return; } if (d.type === 'system' && d.subtype === 'init') j.begun = true;
       if (d.type === 'result') end = d; if (d.parent_tool_use_id) return; const parts = Array.isArray(d.message?.content) ? d.message.content : [];
       if (d.type === 'assistant') for (const b of parts) {
         if (b.type === 'text') { const plan = planOf(b.text); if (plan.length) j.plan = [...new Set([...before, ...plan])].slice(-12); }
-        if (b.type === 'tool_use') { if (b.name === 'Bash') open.set(b.id, String(b.input?.command ?? '')); const s = step(b.name, b.input ?? {}); if (s && s !== j.steps.at(-1)) j.steps = [...j.steps, s].slice(-8); }
+        if (b.type === 'tool_use') { if (b.name === 'Bash') open.set(b.id, String(b.input?.command ?? '')); const s = step(b.name, b.input ?? {}), last = j.log?.at(-1); if (s && s !== j.steps.at(-1)) j.steps = [...j.steps, s].slice(-8); if (s) { const kind = kindOf(b.name, b.input, last?.kind), d: Did = last?.text === s && last.kind === kind && kind !== 'check' ? last : { at: Date.now(), text: s, kind }; if (d !== last) j.log = [...(j.log ?? []), d].slice(-60); if (kind === 'check') runs.set(b.id, d); } }
       }
-      if (d.type === 'user') for (const b of parts) if (b.type === 'tool_result' && open.has(b.tool_use_id)) { const text = typeof b.content === 'string' ? b.content : (b.content ?? []).map((x: any) => x.text ?? '').join(''); j.ran = [...j.ran, { command: open.get(b.tool_use_id)!, ok: !b.is_error, at: Date.now(), output: text.replace(/\x1b\[[\d;]*m/g, '').trim().slice(-700) }].slice(-80); open.delete(b.tool_use_id); }
+      if (d.type === 'user') for (const b of parts) if (b.type === 'tool_result' && open.has(b.tool_use_id)) { const ran = runs.get(b.tool_use_id); if (ran) ran.ok = !b.is_error; const text = typeof b.content === 'string' ? b.content : (b.content ?? []).map((x: any) => x.text ?? '').join(''); j.ran = [...j.ran, { command: open.get(b.tool_use_id)!, ok: !b.is_error, at: Date.now(), output: text.replace(/\x1b\[[\d;]*m/g, '').trim().slice(-700) }].slice(-80); open.delete(b.tool_use_id); }
       if (Date.now() - told > 700) { told = Date.now(); this.changed(); }
     });
     const [code] = await new Promise<[number | null, string?]>((ok) => { p.on('error', (e) => ok([-1, (err = e.message)])); p.on('close', (c) => ok([c])); }); clearTimeout(timer);
@@ -187,7 +209,7 @@ export class Crew {
   approve(t: Task, tree: string): Promise<string> { return this.#alone(async () => {
     const j = t.job; if (!j || !['review', 'stuck'].includes(j.state) || !j.tree) throw new Oops("There's nothing to approve on this one yet."); if (!j.files.length) throw new Oops('Nothing changed, so there is nothing to keep. Mark it done instead.');
     const c = this.copy(t.id); if (tree !== j.tree || await c.tree() !== j.tree) { await this.#look(t); this.#save(); throw new Oops('It changed since you looked. Read it again, then approve.'); }
-    const title = cut(squash(t.text.split('\n')[0]), 70), checks = j.checks.map((k) => `- ${k.what}: ${{ ran: 'passed', stale: 'passed before the last change', failed: 'failed', said: 'not confirmed' }[k.proof]}`).join('\n'), body = [j.summary, checks].filter(Boolean).join('\n\n');
+    const title = cut(squash(t.text.split('\n')[0]), 70), checks = j.checks.map((k) => `- ${k.what}: ${{ ran: 'passed', stale: 'passed before the last change', seen: 'ran, result not confirmed', failed: 'failed', open: 'not done', said: 'not confirmed' }[k.proof]}`).join('\n'), body = [j.summary, checks].filter(Boolean).join('\n\n');
     const sha = await c.commit(j.tree, j.base, `${title}\n\n${body}\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n`, await this.who(j.repo)), msg = j.lands === 'pr' ? await this.#pull(t, c, sha, title, body) : await this.#merge(t, c, sha);
     j.state = 'kept'; t.done = Date.now(); this.#save(); return msg;
   }); }
