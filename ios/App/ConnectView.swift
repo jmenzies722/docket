@@ -16,7 +16,7 @@ struct ConnectView: View {
             }.font(.ui(16.5)).padding(.horizontal, 22)
         }.background(Air()).scrollDismissesKeyboard(.interactively)
     }
-    private func field(_ n: String, @ViewBuilder _ f: () -> some View) -> some View { VStack(alignment: .leading, spacing: 6) { Text(n).font(.ui(15, "Medium")).foregroundStyle(Color.mute); f().font(.ui(18)).foregroundStyle(Color.ink).padding(.horizontal, 15).frame(minHeight: 52).background(Color.panel, in: .rect(cornerRadius: 13)).overlay { RoundedRectangle(cornerRadius: 13).stroke(Color.line) } }.accessibilityElement(children: .contain) }
+    private func field(_ n: String, @ViewBuilder _ f: () -> some View) -> some View { VStack(alignment: .leading, spacing: 6) { Text(n).font(.ui(15, "Medium")).foregroundStyle(Color.mute); f().font(.ui(18)).foregroundStyle(Color.ink).padding(.horizontal, 15).frame(minHeight: 44).background(Color.panel, in: .rect(cornerRadius: 13)).overlay { RoundedRectangle(cornerRadius: 13).stroke(Color.line) } }.accessibilityElement(children: .contain) }
 }
 struct SettingsView: View {
     @Bindable var mac: Mac; @Environment(\.dismiss) private var dismiss; @AppStorage("look") private var look = Look.auto

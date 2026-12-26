@@ -61,7 +61,7 @@ struct Story: View {
     var body: some View {
         let show = all ? log : going ? Array(log.suffix(5)) : []
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Text(going ? "What it’s doing" : "What it did").font(.ui(15.5, "Bold", .headline)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader); Spacer(); if all || log.count > show.count { Button(all ? "Show less" : going ? "Show all \(log.count)" : "Show \(Words.count(log.count, "step"))") { withAnimation(.snappy) { all.toggle() } }.buttonStyle(.plain).font(.subheadline).foregroundStyle(Color.blue).frame(minHeight: 36).contentShape(.rect) } }.padding(.top, 10)
+            HStack { Text(going ? "What it’s doing" : "What it did").font(.ui(15.5, "Bold", .headline)).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader); Spacer(); if all || log.count > show.count { Button(all ? "Show less" : going ? "Show all \(log.count)" : "Show \(Words.count(log.count, "step"))") { withAnimation(.snappy) { all.toggle() } }.buttonStyle(.plain).font(.subheadline).foregroundStyle(Color.blue).frame(minHeight: 32).contentShape(.rect) } }.padding(.top, 10)
             ForEach(Array(show.enumerated()), id: \.offset) { n, d in
                 let live = working && n == show.count - 1 && d.kind != "you"
                 HStack(alignment: .top, spacing: 12) {
@@ -85,8 +85,8 @@ struct AtWork: View {
                         Ring(group: i.job?.state == "waiting" ? "claude" : "work")
                         VStack(alignment: .leading, spacing: 2) { Text(i.title.components(separatedBy: "\n")[0]).font(.callout.weight(.medium)).foregroundStyle(Color.ink); Text(i.job?.state == "waiting" ? i.job!.headline : i.why).font(.footnote).foregroundStyle(Color.mute).contentTransition(.opacity) }.lineLimit(1)
                         Spacer(minLength: 0); if let j = i.job, j.stage != nil { Track(job: j).frame(width: 69) }
-                    }.frame(minHeight: 50).contentShape(.rect)
-                }.buttonStyle(.plain).quietRow(top: 0, bottom: 0)
+                    }.frame(minHeight: 43).contentShape(.rect)
+                }.buttonStyle(.plain).seat(i.key == items.first?.key, i.key == items.prefix(5).last?.key)
             }
         }
     }

@@ -9,7 +9,7 @@ import type { Block, Cal, DayView, GoalView, Idea, Item, Plan } from './types.ts
 
 const M = 60_000, H = 60 * M, DAY = 24 * H, squash = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim(), two = (n: number) => String(n).padStart(2, '0');
 /** Your day starts at 5 AM, so a 2 AM session still belongs to the evening before. */
-export function dayStart(now: number): number { const d = new Date(now - 5 * H); d.setHours(5, 0, 0, 0); return d.getTime(); }
+export function dayStart(now: number): number { return new Date(now).setHours(0, 0, 0, 0); }
 export const iso = (n: number) => { const d = new Date(n); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 const clock = (n: number) => { const d = new Date(n); return `${two(d.getHours())}:${two(d.getMinutes())}`; }, at = (day: string, t: unknown) => /^\d{1,2}:\d\d$/.test(String(t)) ? new Date(`${day}T${String(t).padStart(5, '0')}:00`).getTime() : NaN;
 type Span = [number, number];

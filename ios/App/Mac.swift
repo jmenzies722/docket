@@ -24,7 +24,7 @@ final class Pin: NSObject, URLSessionDelegate, @unchecked Sendable {
     static let shared = Mac()
     var state: ListState?
     var trouble: String?
-    var toast: String?
+    var toast: String?; /** Something you asked to delete that needs a second yes. */ var sure: Sure?; /** Closes the page of a thing that is about to go, and says whether you were on it. */ var close: ((String) -> Bool)?
     var lastDone: String?; var lastGone: String?; /** A part of a step you just said you did. */ var lastPart: String?
     /// The one to show, when a notification was tapped.
     var opened: String?
@@ -90,9 +90,9 @@ final class Pin: NSObject, URLSessionDelegate, @unchecked Sendable {
         let v = at.map { "@\(Int(($0.timeIntervalSince1970 * 1000).rounded()))" + (every.isEmpty ? "" : " " + every) } ?? ""
         guard await later("/api/act", ["key": key, "action": "when", "value": v]) != nil else { return false }; if let at { let ms = at.timeIntervalSince1970 * 1000; say("\(Words.day(ms)) at \(Words.clock(ms)).") } else { say("No reminder.") }; return true
     }
-    func add(_ text: String, give: Bool = false, at: Date? = nil) async -> Bool {
+    func add(_ text: String, give: Bool = false, at: Date? = nil, goal: String = "") async -> Bool {
         let id = (0..<10).map { _ in String("0123456789abcdef".randomElement()!) }.joined()
-        guard let r = await later("/api/tasks", ["text": text, "give": give ? "yes" : "", "id": id, "typed": String(Int(Self.now)), "when": at.map { "@\(Int(($0.timeIntervalSince1970 * 1000).rounded()))" } ?? ""]) else { return false }
+        guard let r = await later("/api/tasks", ["text": text, "give": give ? "yes" : "", "id": id, "typed": String(Int(Self.now)), "goal": goal, "when": at.map { "@\(Int(($0.timeIntervalSince1970 * 1000).rounded()))" } ?? ""]) else { return false }
         if r.state == nil, r.task == nil, r.note == nil { say(give ? "Kept here. An agent gets it when you're back near your Mac." : "Kept here until you're back near your Mac.") } else if let n = r.note, !n.isEmpty { say("Added. \(n)") } else { say(give ? "An agent has it." : "Added.") }; if give { given += 1 }; return true
     }
     func goal(_ text: String) async -> String? { guard let r = await send("/api/goals", ["text": text]) else { return nil }; return r.goal.map { "goal:" + $0 } }
@@ -110,7 +110,7 @@ final class Pin: NSObject, URLSessionDelegate, @unchecked Sendable {
     }
     func done(_ i: Item) async { if await finish(i.key, seen: i.due) { lastGone = nil; lastPart = nil; lastDone = i.key; finished += 1; say(i.isIssue ? "Hidden here. It's still open in Linear." : i.every != nil ? "Done until next time." : "Done.") } }
     func linear(_ i: Item) async -> Bool { guard await act(i.key, "linear") else { return false }; lastDone = i.key; finished += 1; say("Marked done in Linear."); return true }
-    func delete(_ key: String) async -> Bool { guard await act(key, "delete") else { return false }; lastDone = nil; lastPart = nil; lastGone = key; say("Deleted."); return true }
+    func delete(_ key: String, _ name: String = "") async -> Bool { if close?(key) == true { try? await Task.sleep(for: .milliseconds(450)) }; guard await act(key, "delete") else { return false }; lastDone = nil; lastPart = nil; lastGone = key; let n = name.components(separatedBy: "\n")[0]; say(n.isEmpty ? "Deleted." : "Deleted “\(n.count > 30 ? n.prefix(28).trimmingCharacters(in: .whitespaces) + "…" : n)”."); return true }
     func putBack(_ key: String) async { lastGone = nil; if let r = await send("/api/act", ["key": key, "action": "restore"]) { say(r.said ?? "It's back.") } }
     /// Your three things and the evening: swap, some, back, close, open, prep and smaller.
     @discardableResult func loop(_ a: String, _ v: String = "") async -> Bool { await act("day:close", a, v) }
@@ -119,7 +119,7 @@ final class Pin: NSObject, URLSessionDelegate, @unchecked Sendable {
     func part(_ i: Item) async { if await loop("some", i.key) { lastDone = nil; lastGone = nil; lastPart = i.key; finished += 1; say("That counts. The next part comes back tomorrow.") } }
     func number(_ goal: String, _ v: String) async -> Bool { guard await act("goal:" + goal, "number", v) else { return false }; finished += 1; return true }
     func undo() async { if let p = lastPart { lastPart = nil; if await loop("back", p) { say("It's back.") }; return }; if let g = lastGone { return await putBack(g) }; guard let k = lastDone else { return }; lastDone = nil; if let e = errands.last, e.body["key"] == k, e.body["action"] == "done" { errands.removeLast(); if let before { show(before) }; keep(); say("It's back."); return }; if await act(k, "undo") { say("It's back.") } }
-    func say(_ s: String) { withAnimation(.snappy) { toast = s }; Task { try? await Task.sleep(for: .seconds(4)); if toast == s { withAnimation(.snappy) { toast = nil; lastDone = nil; lastGone = nil; lastPart = nil } } } }
+    func say(_ s: String) { withAnimation(.snappy) { toast = s }; Task { try? await Task.sleep(for: .seconds(lastGone ?? lastDone ?? lastPart == nil ? 4 : 8)); if toast == s { withAnimation(.snappy) { toast = nil; lastDone = nil; lastGone = nil; lastPart = nil } } } }
     func pair(_ to: String, code: String, name: String) async throws {
         let was = (address, key, pin.known); address = to; key = nil; pin.known = nil
         do {

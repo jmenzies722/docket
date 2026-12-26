@@ -28,6 +28,7 @@ function moment(s: string): { due: number; every?: Every } | null { const m = /^
 export class Docket extends EventEmitter {
   store: Store; crew: Crew; linear: Linear; goals: Goals; days: Days; mails: Mails; loop: Loop; talk: Talk; #cant = new Set<string>(); #starting = false; #found: Found = { items: [], runs: [], ok: true, prompts: new Map() }; #pulls: Pull[] | null = null; #repos: Repo[] = [];
   #at = { sessions: 0, github: 0, repos: 0, linear: 0 }; #busy: Promise<void> | null = null; #last = ''; #opener: (url: string) => Promise<void>;
+  /** Whether someone has Docket open right now. */ here = () => false;
   constructor(store: Store, opener = (url: string) => new Promise<void>((ok, no) => execFile('open', [url], { timeout: 8000 }, (e) => e ? no(new Oops("The Claude app didn't open. Is it installed?")) : ok())), linear = new Linear()) { super(); this.store = store; this.linear = linear; this.#opener = opener; this.mails = new Mails(store, () => this.#tell()); this.loop = new Loop(store, () => this.#tell()); this.talk = new Talk(store, () => this.#tell(), () => this.state(), (k, a, v) => this.act(k, a, v), { add: (d) => { const t = this.add(d.text, undefined, undefined, d.at ? `@${d.at}${d.repeat ? ' ' + d.repeat : ''}` : '', d.area); if (d.who) { t.who = d.who as 'you' | 'claude'; store.save(); } return 'task:' + t.id; }, goal: (text) => 'goal:' + this.goals.add(text).id, ready: (key, how) => { const t = store.task(key.slice(5)); if (!t || t.done || t.job || t.ask || t.who === 'claude') throw new Oops("There's nothing to get ready for this one."); void this.loop.prepare(t, Date.now(), how); } }); this.crew = new Crew(store, store.dir, () => this.#tell()); this.goals = new Goals(store, () => this.#tell(), () => this.projects().filter((p) => p.path).map((p) => p.name), () => this.days.load()); this.days = new Days(store, () => this.#tell(), () => this.state().items, () => store.data.goals.map((g) => this.goals.view(g))); }
 
   projects(): Project[] {
@@ -49,7 +50,7 @@ export class Docket extends EventEmitter {
       if (force || now - this.#at.github > 3 * 60_000) { this.#at.github = now; jobs.push(pulls().then((p) => { this.#pulls = p; })); }
       if (this.linear.on && (force || now - this.#at.linear > 3 * 60_000)) { this.#at.linear = now; jobs.push(this.linear.look()); }
       if (force || now - this.#at.sessions > 2500) { this.#at.sessions = now; jobs.push(sessions(now, dayStart(now), (c) => projectAt(c, CONFIG.roots), this.#cleared).then((f) => { this.#found = f; this.#match(); })); }
-      await Promise.all(jobs); this.loop.ready = true; this.#tell(); this.days.morning(); this.mails.tick(); await this.#auto();
+      await Promise.all(jobs); this.loop.ready = true; this.#tell(); this.days.morning(); this.mails.tick(Date.now(), this.here()); await this.#auto();
     })().finally(() => { this.#busy = null; });
   }
   /** Know the project names before the first task comes in. */
@@ -108,10 +109,10 @@ export class Docket extends EventEmitter {
   }
 
   /** `cwd` is the folder a session was in when it added this. `phone` is for one written while the phone was away: when it was typed, so "tomorrow" means what it meant then, and its own name, so sending it twice adds it once. */
-  add(input: string, project?: string, cwd?: string, at = '', area = '', phone: { id?: string; typed?: number } = {}): Task {
+  add(input: string, project?: string, cwd?: string, at = '', area = '', phone: { id?: string; typed?: number; goal?: string } = {}): Task {
     const had = phone.id && /^[0-9a-f]{10}$/.test(phone.id) ? this.store.task(phone.id) : undefined; if (had) return had; const now = Date.now(), typed = phone.typed && phone.typed <= now && phone.typed > now - 60 * DAY ? phone.typed : now;
     const names = this.projects().map((p) => p.name), w = when(input, typed), set = at ? moment(at) ?? read(at, typed) : null, s = split(w.text, names); if (at && !set) throw new Oops(`"${at}" isn't a time Docket understands. Try "tomorrow 9am" or "every Monday".`); const here = cwd ? projectAt(cwd, CONFIG.roots) : ''; if (!s.text) throw new Oops('Type what needs doing first.'); if (s.text.length > 4000) throw new Oops('That is too long for one task. Keep it under 4,000 characters.');
-    if (project && !names.includes(project)) throw new Oops("That project isn't in your code folders."); const t = this.store.add(s.text, project ?? (s.project || (names.includes(here) ? here : ''))), due = set ?? w; Object.assign(t, { area: isArea(area) ? area : areaOf(s.text, t.project) || undefined, due: due.due, every: due.every }); if (phone.id && /^[0-9a-f]{10}$/.test(phone.id)) t.id = phone.id; this.store.save(); if (cwd) { t.from = 'session'; this.store.save(); } this.#tell(); return t;
+    if (project && !names.includes(project)) throw new Oops("That project isn't in your code folders."); const t = this.store.add(s.text, project ?? (s.project || (names.includes(here) ? here : ''))), due = set ?? w; Object.assign(t, { area: isArea(area) ? area : areaOf(s.text, t.project) || undefined, due: due.due, every: due.every }); if (phone.id && /^[0-9a-f]{10}$/.test(phone.id)) t.id = phone.id; const g = phone.goal && this.store.data.goals.find((g) => g.id === phone.goal && g.state === 'on' && !g.done); if (g) { t.goal = g.id; t.who = 'you'; if (!isArea(area) && g.area) t.area = g.area; } this.store.save(); if (cwd) { t.from = 'session'; this.store.save(); } this.#tell(); return t;
   }
   /** Read the change behind a task. */
   async diff(key: string) { const t = this.store.task(key.replace(/^task:/, '')); if (!t) throw new Oops('That one is already gone.'); return this.crew.diff(t); }

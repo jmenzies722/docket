@@ -34,14 +34,14 @@ struct DayStrip: View {
     var body: some View {
         let a = Words.start(.now).timeIntervalSince1970 * 1000, now = Date.now.timeIntervalSince1970 * 1000, all = day.slots(max(now, a), a + 19 * 3_600_000), p = day.plan
         if all.isEmpty, p == nil || p?.state == "on" {
-            Button { Task { if await mac.act("day:plan", "plan") { open("day:plan") } } } label: { HStack(spacing: 12) { Image(systemName: "calendar").font(.system(size: 16, weight: .medium)).foregroundStyle(Color.blue).frame(width: 18); Text("Plan my day").font(.callout.weight(.medium)).foregroundStyle(Color.ink); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.faint) }.frame(minHeight: 46).contentShape(.rect) }.buttonStyle(.plain).quietRow(top: 8, bottom: 0)
+            Button { Task { if await mac.act("day:plan", "plan") { open("day:plan") } } } label: { HStack(spacing: 12) { Glyph("soon", 18).foregroundStyle(Color.blue).frame(width: 18); Text("Plan my day").font(.callout.weight(.medium)).foregroundStyle(Color.ink); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.medium)).foregroundStyle(Color.faint) }.frame(minHeight: 40).contentShape(.rect) }.buttonStyle(.plain).quietRow(top: 8, bottom: 0)
         } else {
         HStack(spacing: 0) {
-            Text("Your day").fontWeight(.semibold).foregroundStyle(Color.mute).accessibilityAddTraits(.isHeader); Spacer()
-            Button(p?.state == "thinking" ? "Planning…" : p?.state == "review" ? "See the plan" : day.blocks.contains { $0.to > now } ? "Open" : "Plan it") { if p?.state == nil || p?.state == "on" && !day.blocks.contains(where: { $0.to > now }) { Task { if await mac.act("day:plan", "plan") { open("day:plan") } } } else { open("day:plan") } }.buttonStyle(.plain).fontWeight(.medium).foregroundStyle(Color.blue).frame(minHeight: 32).contentShape(.rect)
+            Text("Your day").fontWeight(.medium).foregroundStyle(Color.mute).accessibilityAddTraits(.isHeader); Spacer()
+            Button(p?.state == "thinking" ? "Planning…" : p?.state == "review" ? "See the plan" : day.blocks.contains { $0.to > now } ? "Open" : "Plan it") { if p?.state == nil || p?.state == "on" && !day.blocks.contains(where: { $0.to > now }) { Task { if await mac.act("day:plan", "plan") { open("day:plan") } } } else { open("day:plan") } }.buttonStyle(.plain).fontWeight(.medium).foregroundStyle(Color.blue).frame(minHeight: 29).contentShape(.rect)
         }.font(.footnote).quietRow(top: 14, bottom: 0)
-        ForEach(all.prefix(2)) { s in Button { if let t = s.task { open("task:" + t) } else { open("day:plan") } } label: { SlotRow(slot: s, done: s.task.map { t in mac.state?.items.first { $0.key == "task:" + t }?.group == "done" } ?? false) }.buttonStyle(.plain).allowsHitTesting(s.task != nil || p != nil).quietRow(top: 0, bottom: 0) }
-        if all.count > 2 { Text("\(all.count - 2) more after that").font(.caption).foregroundStyle(Color.faint).padding(.leading, 81).quietRow(top: 0, bottom: 2) }
+        ForEach(all.prefix(2)) { s in Button { if let t = s.task { open("task:" + t) } else { open("day:plan") } } label: { SlotRow(slot: s, done: s.task.map { t in mac.state?.items.first { $0.key == "task:" + t }?.group == "done" } ?? false) }.buttonStyle(.plain).allowsHitTesting(s.task != nil || p != nil).seat(s.id == all.first?.id, all.count < 3 && s.id == all.prefix(2).last?.id) }
+        if all.count > 2 { Text("\(all.count - 2) more after that").font(.caption).foregroundStyle(Color.faint).padding(.leading, 81).padding(.vertical, 4).seat(false) }
         }
     }
 }
@@ -59,7 +59,7 @@ struct DayPage: View {
                 .scrollDismissesKeyboard(.interactively).safeAreaBar(edge: .bottom) { bar(d, clash != nil) }.toolbarTitleDisplayMode(.inline)
         }
     }
-    private func title(_ t: String) -> some View { Text(t).font(.title2.bold()).tracking(-0.3).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader) }
+    private func title(_ t: String) -> some View { Text(t).font(.title2.weight(.medium)).tracking(-0.3).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader) }
     private var box: some View { TextField("Want it different? Say how", text: $words, axis: .vertical).lineLimit(1...5).focused($typing).padding(12).background(Color.panel, in: .rect(cornerRadius: 14)) }
     @ViewBuilder private func plan(_ d: Day, _ p: DayPlan) -> some View {
         let (a, b) = Day.span(p.day); title(Date(timeIntervalSince1970: a / 1000 + 43200).formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
@@ -68,11 +68,11 @@ struct DayPage: View {
         case "stuck": Text(p.why).foregroundStyle(Color.ink)
         case "review":
             if !p.note.isEmpty { Text(p.note).foregroundStyle(Color.mute) }
-            HStack { Text("The plan").font(.footnote.weight(.semibold)).foregroundStyle(Color.mute).accessibilityAddTraits(.isHeader); Spacer(); Way() }.padding(.top, 4)
+            HStack { Text("The plan").font(.footnote.weight(.medium)).foregroundStyle(Color.mute).accessibilityAddTraits(.isHeader); Spacer(); Way() }.padding(.top, 4)
             if way == "cards" { Deck(cards: p.blocks.enumerated().map { card($0, $1) } + p.ideas.enumerated().map { card($0, $1) }, open: open).padding(.horizontal, -20) } else {
             let set = d.events.filter { $0.mine == nil && $0.from < b && $0.to > a }.map { (Day.Slot(id: "e" + $0.id, title: $0.title, from: $0.from, to: $0.to, allDay: $0.allDay, color: $0.color), "", "") } + p.blocks.enumerated().map { (Day.Slot(id: "p" + $1.id, title: $1.title, from: $1.from, to: $1.to, task: $1.task), "b\($0)", $1.why) }
             VStack(spacing: 0) { ForEach(set.sorted { $0.0.allDay != $1.0.allDay ? $0.0.allDay : $0.0.from < $1.0.from }, id: \.0.id) { s, id, why in if id.isEmpty { SlotRow(slot: s) } else { Button { flip(id) } label: { SlotRow(slot: s, picked: !off.contains(id), why: why).padding(.vertical, 3) }.buttonStyle(.plain).accessibilityAddTraits(off.contains(id) ? [] : .isSelected) } } }
-            if !p.ideas.isEmpty { Text("Worth adding").font(.footnote.weight(.semibold)).foregroundStyle(Color.mute).padding(.top, 6).accessibilityAddTraits(.isHeader)
+            if !p.ideas.isEmpty { Text("Worth adding").font(.footnote.weight(.medium)).foregroundStyle(Color.mute).padding(.top, 6).accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) { ForEach(Array(p.ideas.enumerated()).filter { $0.element.task == nil }, id: \.offset) { n, i in Button { flip("i\(n)") } label: { StepRow(mark: off.contains("i\(n)") ? "next" : "pick", text: i.text, claude: i.who == "claude", more: i.why, time: Words.day(i.due), quiet: off.contains("i\(n)")) }.buttonStyle(.plain).accessibilityAddTraits(off.contains("i\(n)") ? [] : .isSelected) } } } }
             box
         default: if !p.note.isEmpty { Text(p.note).foregroundStyle(Color.mute) }; VStack(spacing: 0) { ForEach(d.slots(a, b)) { SlotRow(slot: $0) } }; box
@@ -82,12 +82,12 @@ struct DayPage: View {
     /// Time set aside for something already on your list.
     private func card(_ n: Int, _ b: Block) -> Card {
         let i = mac.item(b.task), id = "b\(n)", busy = i?.job != nil || i?.group == "done", at = "\(Words.clock(b.from)) to \(Words.clock(b.to))"
-        return Card(id: id, title: b.title, when: at, claude: i?.who == "claude", more: b.why, off: off.contains(id), item: i, started: busy, act: i.flatMap { i in i.canGive ? .init(title: i.who == "claude" || !i.project.isEmpty ? "Start with an agent" : "Have an agent help", icon: "sparkles") { guard await mac.hand(i) else { return false }; off.insert(id); return true } : nil }, other: out(id))
+        return Card(id: id, title: b.title, when: at, claude: i?.who == "claude", more: b.why, off: off.contains(id), item: i, started: busy, act: i.flatMap { i in i.canGive ? .init(title: i.who == "claude" || !i.project.isEmpty ? "Start with an agent" : "Have an agent help", icon: "agents") { guard await mac.hand(i) else { return false }; off.insert(id); return true } : nil }, other: out(id))
     }
     /// Something Claude thinks is worth adding.
     private func card(_ n: Int, _ x: Idea) -> Card {
         let id = "i\(n)", agent = x.who == "claude"
-        return Card(id: id, title: x.text, when: "\(Words.day(x.due)) \(Words.clock(x.due))", claude: agent, more: x.why, off: off.contains(id), item: mac.item(x.task), started: x.task != nil, act: .init(title: agent ? "Start with an agent" : "Start it now", icon: agent ? "sparkles" : "play.fill") { await mac.begin("day:plan", n, x.text, claude: agent) }, other: out(id))
+        return Card(id: id, title: x.text, when: "\(Words.day(x.due)) \(Words.clock(x.due))", claude: agent, more: x.why, off: off.contains(id), item: mac.item(x.task), started: x.task != nil, act: .init(title: agent ? "Start with an agent" : "Start it now", icon: agent ? "agents" : "start") { await mac.begin("day:plan", n, x.text, claude: agent) }, other: out(id))
     }
     private func flip(_ id: String) { withAnimation(.snappy) { if off.remove(id) == nil { off.insert(id) } } }
     private func bar(_ d: Day, _ clash: Bool) -> some View {

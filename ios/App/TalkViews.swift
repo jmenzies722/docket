@@ -7,7 +7,7 @@ struct TalkSheet: View {
     private var words: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
     var body: some View {
         VStack(spacing: 0) {
-            HStack { Text("Docket").font(.headline).foregroundStyle(Color.ink); Spacer(); if !talk.said.isEmpty { Button("Start over") { press("clear") }.font(.subheadline).foregroundStyle(Color.mute).frame(minHeight: 44) } }.frame(minHeight: 44).padding(.horizontal, 20).padding(.top, 16)
+            HStack { Text("Docket").font(.headline).foregroundStyle(Color.ink); Spacer(); if !talk.said.isEmpty { Button("Start over") { press("clear") }.font(.subheadline).foregroundStyle(Color.mute).frame(minHeight: 40) } }.frame(minHeight: 40).padding(.horizontal, 20).padding(.top, 16)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if talk.said.isEmpty { VStack(alignment: .leading, spacing: 8) { ForEach(ideas, id: \.self) { t in Button(t) { say(t) }.buttonStyle(Chip()) } } }
@@ -33,9 +33,9 @@ struct TalkSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 if s.bad == true { Text(s.text).font(.callout).foregroundStyle(Color.dawn) } else { Prose(text: s.text) }
                 if let d = s.did { VStack(alignment: .leading, spacing: 6) { ForEach(Array(d.enumerated()), id: \.offset) { _, x in line(x, s.undone == true) } } }
-                if let t = s.to { HStack(spacing: 8) { ForEach(t, id: \.key) { x in Button { dismiss(); go(x.key) } label: { HStack(spacing: 6) { Text(x.text).truncationMode(.tail); Image(systemName: "chevron.right").font(.caption.weight(.semibold)) }.foregroundStyle(Color.blue) }.buttonStyle(Hop()) } } }
+                if let t = s.to { HStack(spacing: 8) { ForEach(t, id: \.key) { x in Button { dismiss(); go(x.key) } label: { HStack(spacing: 6) { Text(x.text).truncationMode(.tail); Image(systemName: "chevron.right").font(.caption.weight(.medium)) }.foregroundStyle(Color.blue) }.buttonStyle(Hop()) } } }
                 if let w = s.wait { VStack(alignment: .leading, spacing: 10) { ForEach(w, id: \.self) { Text($0).font(.callout.weight(.medium)).foregroundStyle(Color.ink) }; HStack(spacing: 8) { Button("Yes, do it") { press("yes", s.id) }.buttonStyle(Chip(on: true)); Button("No") { press("no", s.id) }.buttonStyle(Chip()) } } }
-                if s.undone == true { Text("Taken back").font(.footnote).foregroundStyle(Color.faint) } else if s.undo == true { Button("Undo") { press("undo", s.id) }.buttonStyle(.plain).font(.footnote.weight(.semibold)).foregroundStyle(Color.blue).frame(minHeight: 32) }
+                if s.undone == true { Text("Taken back").font(.footnote).foregroundStyle(Color.faint) } else if s.undo == true { Button("Undo") { press("undo", s.id) }.buttonStyle(.plain).font(.footnote.weight(.medium)).foregroundStyle(Color.blue).frame(minHeight: 29) }
             }.padding(.trailing, 24)
         }
     }
@@ -47,4 +47,4 @@ struct TalkSheet: View {
     private func press(_ a: String, _ id: String = "") { Task { await mac.act("talk", a, id) } }
 }
 /// A way to somewhere in the app, under an answer. A long name is cut, never the row.
-struct Hop: ButtonStyle { func makeBody(configuration c: Configuration) -> some View { c.label.font(.subheadline.weight(.medium)).lineLimit(1).padding(.horizontal, 13).frame(minHeight: 36).background(Color.up, in: .capsule).contentShape(.capsule).scaleEffect(c.isPressed ? 0.95 : 1) } }
+struct Hop: ButtonStyle { func makeBody(configuration c: Configuration) -> some View { c.label.font(.subheadline.weight(.medium)).lineLimit(1).padding(.horizontal, 13).frame(minHeight: 32).background(Color.up, in: .capsule).contentShape(.capsule).scaleEffect(c.isPressed ? 0.95 : 1) } }

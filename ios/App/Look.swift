@@ -3,17 +3,18 @@ import SwiftUI
 extension UIColor { convenience init(_ v: Int, _ a: Double = 1) { self.init(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255, alpha: a) } }
 extension Color {
     static func duo(_ d: Int, _ l: Int, _ da: Double = 1, _ la: Double = 1) -> Color { Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(d, da) : UIColor(l, la) }) }
-    static let bg = duo(0x111118, 0xffffff), panel = duo(0x22222d, 0xf4f5f9), up = duo(0x2a2a37, 0xeceef5), line = duo(0xededfa, 0x1e1e3c, 0.1, 0.1), track = duo(0xededfa, 0x1e1e3c, 0.11, 0.09)
-    static let ink = duo(0xf0f0f6, 0x1c1c28), mute = duo(0xb3b5c6, 0x50515f), faint = duo(0x9496a8, 0x666778), blue = duo(0x9aa7ff, 0x4354d6), action = duo(0x5266eb, 0x5266eb), g1 = duo(0x7486ff, 0x5266eb), g2 = duo(0xb9a4ff, 0x9d86f0)
-    static let dawn = duo(0xf5b45c, 0x9a5200), dot = duo(0xf0a23c, 0xec920f), good = duo(0x4fc98a, 0x17824d), bad = duo(0xff7d75, 0xc6302a), mint1 = Color(hex: "#86f0b6")
-    static func area(_ a: String) -> Color { ["Code": duo(0x7c8dff, 0x5266eb), "Business": duo(0xe79a3c, 0xc87a14), "Money": duo(0x43b581, 0x23905f), "Health": duo(0xf0637c, 0xdc4360), "Home": duo(0x4fa9d8, 0x2a87b8), "People": duo(0xd077d8, 0xb155ba), "Learning": duo(0xa884f5, 0x8560d8)][a] ?? faint }
+    static let tile = duo(0x1f1f2b, 0xffffff), rim = duo(0xd6d6eb, 0x1e1e3c, 0.1, 0.09), bg = duo(0x171721, 0xf7f7fa), panel = duo(0x1e1e2a, 0xf4f5f9), up = duo(0x272735, 0xeff0f5), line = duo(0xededfa, 0x1e1e3c, 0.1, 0.1), track = duo(0xededfa, 0x1e1e3c, 0.11, 0.09)
+    static let ink = duo(0xededf3, 0x1e1e2a), mute = duo(0xb7b7c4, 0x535461), faint = duo(0x9393a2, 0x696a78), blue = duo(0xa3b0ff, 0x4354d6), action = duo(0x5266eb, 0x5266eb), g1 = duo(0x6d7ff2, 0x5266eb), g2 = duo(0x8d9bfb, 0x7d8df5)
+    static let dawn = duo(0xe6b06a, 0x9a5200), dot = duo(0xe2a252, 0xec920f), good = duo(0x5fc592, 0x17824d), bad = duo(0xf5807a, 0xc6302a), mint1 = Color(hex: "#86f0b6")
+    /// Areas are told apart by shape and name. Colour is kept for what needs you, what is done and what you can press.
+    static func area(_ a: String) -> Color { mute }
     init(hex: String) { self.init(UIColor(Int(hex.dropFirst(), radix: 16) ?? 0x83849a)) }
 }
 /// Apple's own type, in its own text styles, so it follows the size you've set on your iPhone.
 extension Font {
     static func ui(_ s: CGFloat, _ w: String = "Text", _ to: TextStyle = .body) -> Font {
         let t: TextStyle = s >= 30 ? .title : s >= 24 ? .title2 : s >= 15.6 ? .callout : s >= 15.2 ? .subheadline : s >= 14 ? .footnote : .caption
-        return .system(t, weight: w == "Bold" ? .semibold : w == "Medium" ? (s >= 24 ? .bold : .medium) : .regular)
+        return .system(t, weight: w == "Bold" ? .semibold : w == "Medium" ? .medium : .regular)
     }
     static func code(_ s: CGFloat) -> Font { .system(s >= 13.5 ? .footnote : .caption, design: .monospaced) }
 }
@@ -23,15 +24,15 @@ extension View { func glass(_ r: CGFloat) -> some View { glassEffect(.regular.in
 /// A wide glass button. The one you most likely want is tinted.
 struct Main: ButtonStyle {
     var strong = true; @Environment(\.isEnabled) private var on
-    func makeBody(configuration c: Configuration) -> some View { c.label.font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(strong ? .white : Color.ink).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44).contentShape(.capsule).glassEffect(strong ? .regular.tint(.action).interactive() : .regular.interactive(), in: .capsule).opacity(on ? 1 : 0.5) }
+    func makeBody(configuration c: Configuration) -> some View { c.label.font(.callout.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(strong ? .white : Color.ink).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 40).contentShape(.capsule).glassEffect(strong ? .regular.tint(.action).interactive() : .regular.interactive(), in: .capsule).opacity(on ? 1 : 0.5) }
 }
 /// The same two buttons, on the indigo card.
-struct OnCard: ButtonStyle { var strong = true; func makeBody(configuration c: Configuration) -> some View { c.label.font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(strong ? Color(hex: "#20265e") : .white).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 46).background(.white.opacity(strong ? 1 : 0.12), in: .capsule).contentShape(.capsule).scaleEffect(c.isPressed ? 0.96 : 1).animation(.spring(duration: 0.3, bounce: 0.4), value: c.isPressed) } }
+struct OnCard: ButtonStyle { var strong = true; func makeBody(configuration c: Configuration) -> some View { c.label.font(.callout.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.white).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 40).background(strong ? Color.action : .white.opacity(0.1), in: .capsule).contentShape(.capsule).scaleEffect(c.isPressed ? 0.96 : 1).animation(.spring(duration: 0.3, bounce: 0.4), value: c.isPressed) } }
 /// A small choice, quiet until you press it.
-struct Chip: ButtonStyle { var on = false; func makeBody(configuration c: Configuration) -> some View { c.label.font(.subheadline.weight(.medium)).lineLimit(1).fixedSize().foregroundStyle(on ? .white : Color.ink).padding(.horizontal, 12).frame(height: 32).background(on ? Color.action : .up, in: .capsule).scaleEffect(c.isPressed ? 0.94 : 1).animation(.spring(duration: 0.3, bounce: 0.45), value: c.isPressed) } }
+struct Chip: ButtonStyle { var on = false; func makeBody(configuration c: Configuration) -> some View { c.label.font(.subheadline.weight(.medium)).lineLimit(1).fixedSize().foregroundStyle(on ? .white : Color.ink).padding(.horizontal, 11).frame(height: 29).background(on ? Color.action : .up, in: .capsule).scaleEffect(c.isPressed ? 0.94 : 1).animation(.spring(duration: 0.3, bounce: 0.45), value: c.isPressed) } }
 extension String {
     /// The symbol for one of the areas.
-    var areaIcon: String { ["Code": "chevron.left.forwardslash.chevron.right", "Business": "briefcase.fill", "Money": "creditcard.fill", "Health": "heart.fill", "Home": "house.fill", "People": "person.2.fill", "Learning": "book.fill"][self] ?? "circle" }
+    var areaIcon: String { ["Code", "Business", "Money", "Health", "Home", "People", "Learning"].contains(self) ? self : "folder" }
 }
 /// How far a goal is. What today added is green, the same everywhere a goal shows up.
 struct Meter: View {
@@ -40,24 +41,25 @@ struct Meter: View {
         Capsule().fill(card ? AnyShapeStyle(.white.opacity(0.24)) : AnyShapeStyle(Color.track)).overlay(alignment: .leading) { if was < value { Capsule().fill(card ? Color.mint1 : .good).frame(width: w(value)) } }.overlay(alignment: .leading) { Capsule().fill(fill).frame(width: w(was)) } }.frame(height: 4).animation(.spring(duration: 0.8, bounce: 0.15), value: value).accessibilityHidden(true) }
 }
 /// A little colour in the air at the top of each page.
-struct Air: View { var body: some View { ZStack(alignment: .top) { Color.bg; RadialGradient(colors: [Color.action.opacity(0.2), .clear], center: .topLeading, startRadius: 0, endRadius: 380).frame(height: 380); RadialGradient(colors: [Color.duo(0x7496ff, 0x78beff).opacity(0.14), .clear], center: .topTrailing, startRadius: 0, endRadius: 280).frame(height: 300) }.ignoresSafeArea() } }
+struct Air: View { var body: some View { ZStack(alignment: .top) { Color.bg; RadialGradient(colors: [Color.action.opacity(0.07), .clear], center: .topLeading, startRadius: 0, endRadius: 380).frame(height: 380); RadialGradient(colors: [Color.duo(0x7496ff, 0x78beff).opacity(0.03), .clear], center: .topTrailing, startRadius: 0, endRadius: 280).frame(height: 300) }.ignoresSafeArea() } }
 struct Ring: View {
-    var group: String; var size = 18.0; /** On a chip that is pressed, where everything is white. */ var on = false; @Environment(\.accessibilityReduceMotion) private var still
+    var group: String; var size = 17.0; /** On a chip that is pressed, where everything is white. */ var on = false;
     private func tint(_ c: Color) -> Color { on ? .white : c }
-    private func symbol(_ n: String, _ c: Color, _ k: Double = 0.85, _ w: Font.Weight = .medium) -> some View { Image(systemName: n).font(.system(size: size * k, weight: w)).foregroundStyle(tint(c)) }
     var body: some View {
         ZStack {
             switch group {
-            case "need": symbol("bubble.left", .dot, 0.82, .semibold)
-            case "work": symbol("sparkle", .blue, 0.9, .semibold).symbolEffect(.pulse, isActive: !still && size > 16)
-            case "claude": symbol("sparkles", .blue)
-            case "mail": symbol("envelope", Color.area("Home"), 0.78)
+            case "need": Circle().fill(tint(.dot)); Image(systemName: "exclamationmark").font(.system(size: size * 0.52, weight: .heavy)).foregroundStyle(on ? Color.action : .bg)
+            case let g where g.hasPrefix("ask."): Glyph(String(g.dropFirst(4)), size).foregroundStyle(tint(.dot))
+            case "work": Spin(size: size, tint: tint(.blue))
+            case "claude": Glyph("agents", size).foregroundStyle(tint(.blue))
+            case "mail": Glyph("mail", size).foregroundStyle(tint(Color.area("Home")))
             case "done", "some": Circle().fill(tint(.good)); Image(systemName: "checkmark").font(.system(size: size * 0.45, weight: .bold)).foregroundStyle(on ? Color.action : .bg)
             case "pick": RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.action); Image(systemName: "checkmark").font(.system(size: size * 0.45, weight: .bold)).foregroundStyle(.white)
             case "unpick": RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.faint, lineWidth: 1.6)
             case "due": Circle().stroke(tint(.mute), lineWidth: 2)
-            case "moved": symbol("arrow.right", .faint, 0.7)
-            case "eve": symbol("moon", .faint, 0.8)
+            case "moved": Glyph("later", size).foregroundStyle(tint(.faint))
+            case "goal": Glyph("goals", size).foregroundStyle(tint(.g2))
+            case "eve": Glyph("night", size).foregroundStyle(tint(.faint))
             default: Circle().stroke(tint(.faint), lineWidth: 1.6)
             }
         }.frame(width: size, height: size).accessibilityHidden(true)
@@ -103,4 +105,20 @@ struct DayView: View {
         }.dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityElement().accessibilityLabel("Today's agent runs: \(Set(d.bars.map(\.key)).count) sessions, \(d.bars.filter { $0.state == "live" }.count) running now")
             .onAppear { withAnimation(.spring(duration: 0.9, bounce: 0.1)) { grown = true } }
     }
+}
+/// The raised card everything sits on. In a list each row draws its own piece of it: the first has the top corners, the last has the bottom ones.
+struct Seat: View {
+    var first = true; var last = true
+    var body: some View {
+        let s = UnevenRoundedRectangle(topLeadingRadius: first ? 16 : 0, bottomLeadingRadius: last ? 16 : 0, bottomTrailingRadius: last ? 16 : 0, topTrailingRadius: first ? 16 : 0, style: .continuous)
+        s.fill(Color.tile).overlay { s.strokeBorder(Color.rim, lineWidth: 0.8).padding(.top, first ? 0 : -2).padding(.bottom, last ? 0 : -2).clipped() }
+    }
+}
+extension View {
+    /// One row of a raised card in a list.
+    func seat(_ first: Bool = true, _ last: Bool = true, line: Bool = true, side: CGFloat = 34) -> some View {
+        listRowInsets(.init(top: first ? 5 : 0, leading: side, bottom: last ? 5 : 0, trailing: 34)).listRowSeparator(.hidden, edges: .top).listRowSeparator(line && !last ? .visible : .hidden, edges: .bottom).listRowSeparatorTint(.line).alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }.listRowBackground(Seat(first: first, last: last).padding(.horizontal, 20))
+    }
+    /// Anything else on the same card.
+    func raised(_ h: CGFloat = 14, _ v: CGFloat = 12) -> some View { padding(.horizontal, h).padding(.vertical, v).background { Seat().shadow(color: .black.opacity(0.14), radius: 8, y: 4) } }
 }

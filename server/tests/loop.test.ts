@@ -12,7 +12,7 @@ fs.appendFileSync(${JSON.stringify(join(T, 'calls'))}, JSON.stringify({ a, say }
 `, { mode: 0o755 });
 const { Docket } = await import('../lib/docket.ts'), { Store } = await import('../lib/store.ts'), { start } = await import('../server.ts'), { size } = await import('../lib/loop.ts');
 const H = 3_600_000, DAY = 24 * H, all: any[] = [], open = (dir: string) => { const d = new Docket(new Store(dir), async () => {}); d.loop.ready = true; all.push(d); return d; }, fresh = () => open(mkdtempSync(join(T, 'd-')));
-const nine = (() => { const d = new Date(); if (d.getHours() < 5) d.setDate(d.getDate() - 1); d.setHours(9, 0, 0, 0); return d.getTime(); })(), at = (h: number, days = 0) => { const d = new Date(nine); d.setDate(d.getDate() + days); d.setHours(h, 0, 0, 0); return d.getTime(); };
+const nine = (() => { const d = new Date(); d.setHours(9, 0, 0, 0); return d.getTime(); })(), at = (h: number, days = 0) => { const d = new Date(nine); d.setDate(d.getDate() + days); d.setHours(h, 0, 0, 0); return d.getTime(); };
 const goal = (d: any, id = 'g1', title = 'Run a 5k', more = {}) => { d.store.data.goals.push({ id, title, text: title, area: 'Health', state: 'on', created: nine - DAY, note: '', draft: [], log: [], said: [], ...more }); return id; };
 const step = (d: any, text: string, g: string | undefined, due?: number, more = {}) => { const was = d.loop.ready; d.loop.ready = false; const t = Object.assign(d.add(text), { goal: g, due, ...more }); d.loop.ready = was; return t; }, job = (state: string) => ({ state, session: 's', begun: true, desk: true, lands: 'local', branch: 'main', url: '', repo: T, base: 'x', login: '', queued: nine, turns: [], say: '', plan: [], steps: [], ran: [], summary: '', ask: '', options: [], why: '', checks: [], files: [], careful: [], tree: '', unsaved: 0 });
 const tick = (d: any, now = nine) => { d.loop.tick(d.state(now).items, () => true, now); return see(d, now); }, see = (d: any, now = nine) => d.loop.view(d.state(now).items, now), act = (d: any, a: string, v = '', now = nine) => d.loop.act(a, v, d.state(now).items, now), names = (v: any) => v.picks.map((p: any) => `${p.slot}: ${p.title}`), states = (v: any) => v.picks.map((p: any) => p.state);
@@ -96,4 +96,14 @@ test('results are your real numbers: where it stood this morning, what changed t
 });
 test('time put in is said as that, and never moves the bar', () => {
   const d = fresh(), a = step(d, 'Study pods', goal(d), at(18)); d.loop.tick(d.state().items); d.loop.act('some', 'task:' + a.id, d.state().items); const r = d.state().loop.results[0]; assert.deepEqual([r.before, r.after, r.today], [0, 0, 'You put time in']);
+});
+
+test('a step you add on a goal’s page joins that goal, after the ones with a day', () => {
+  const d = fresh(); goal(d); const dated = d.store.add('Run on Monday', ''); Object.assign(dated, { goal: 'g1', who: 'you', due: Date.now() + DAY });
+  const t = d.add('Buy new shoes', undefined, undefined, '', '', { goal: 'g1' }); assert.equal(t.goal, 'g1'); assert.equal(t.area, 'Health'); assert.equal(t.who, 'you'); assert.deepEqual(d.state().goals[0].keys, ['task:' + dated.id, 'task:' + t.id]); assert.equal(d.state().goals[0].steps, 2);
+  assert.equal(d.add('Not in any goal', undefined, undefined, '', '', { goal: 'nope' }).goal, undefined); d.store.data.goals[0].done = Date.now(); assert.equal(d.add('Too late for that one', undefined, undefined, '', '', { goal: 'g1' }).goal, undefined);
+});
+test('a finished step can be deleted and put back as finished', async () => {
+  const d = fresh(); goal(d); const t = d.add('Buy new shoes', undefined, undefined, '', '', { goal: 'g1' }), k = 'task:' + t.id; await d.act(k, 'done'); await d.act(k, 'delete'); assert.equal(d.state().goals[0].steps, 0);
+  await d.act(k, 'restore'); assert.equal(d.state().goals[0].finished, 1); assert.ok(d.store.task(t.id).done);
 });

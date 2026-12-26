@@ -50,3 +50,7 @@ test('it looks once an hour in the day, not at night, and not when off', async (
   const d = fresh(), n = () => calls().length, was = n(), at = (h: number) => new Date(now).setHours(h, 30, 0, 0); answer([], []); d.store.data.mail.on = false; d.mails.tick(at(10)); d.store.data.mail.on = true; d.mails.tick(at(3)); assert.equal(d.mails.busy, false);
   d.mails.tick(at(10)); assert.equal(d.mails.busy, true); while (d.mails.busy) await new Promise((r) => setTimeout(r, 20)); d.mails.tick(at(10) + 30 * 60_000); assert.equal(d.mails.busy, false); assert.equal(n(), was + 1); d.mails.tick(at(12)); assert.equal(d.mails.busy, true); d.mails.turn(false); assert.equal(d.mails.busy, false); assert.equal(d.state().sources.Gmail, undefined);
 });
+test('it says which address it reads, and looks at any hour while you have Docket open', async () => {
+  const d = fresh(), at = (h: number) => new Date(now).setHours(h, 30, 0, 0); assert.equal(d.mails.view().me, ''); answer([thread('thread01', 'Dana Reyes', 'Venue dates', now, { labelIds: ['SENT'], sender: 'Me <me@example.com>' })], []); await d.mails.check(now); assert.equal(d.mails.view().me, 'me@example.com');
+  d.store.data.mail.at = 0; d.mails.tick(at(3)); assert.equal(d.mails.busy, false); d.mails.tick(at(3), true); assert.equal(d.mails.busy, true); d.mails.turn(false);
+});

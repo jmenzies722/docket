@@ -92,8 +92,8 @@ enum Words {
     static func clock(_ ms: Double) -> String { short(Date(timeIntervalSince1970: ms / 1000).formatted(date: .omitted, time: .shortened)) }
     /// "2 PM" says it as well as "2:00 PM". Where the clock has 24 hours, 14:00 stays 14:00.
     static func short(_ s: String) -> String { s.contains(where: \.isLetter) ? s.replacingOccurrences(of: ":00", with: "") : s }
-    /// Your day starts at 5 AM, as on the Mac.
-    static func start(_ d: Date, _ c: Calendar = .current) -> Date { let e = c.component(.hour, from: d) < 5 ? c.date(byAdding: .day, value: -1, to: d)! : d; return c.date(bySettingHour: 5, minute: 0, second: 0, of: e)! }
+    /// Your day starts at midnight, as on the Mac.
+    static func start(_ d: Date, _ c: Calendar = .current) -> Date { c.startOfDay(for: d) }
     static func iso(_ d: Date, _ c: Calendar = .current) -> String { let p = c.dateComponents([.year, .month, .day], from: d); return String(format: "%04d-%02d-%02d", p.year!, p.month!, p.day!) }
     /// The start of the day a moment belongs to, in the same milliseconds.
     static func bucket(_ ms: Double) -> Double { start(Date(timeIntervalSince1970: ms / 1000)).timeIntervalSince1970 * 1000 }

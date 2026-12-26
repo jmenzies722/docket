@@ -3,16 +3,16 @@ import SwiftUI
 enum Page: Hashable { case today, soon, goals, done }
 struct RootView: View {
     @Bindable var mac: Mac; @State private var page = Page.today; @State private var writing = false; @State private var talking = false; @State private var settings = false; @State private var only: String?; /** A filter to turn on when the conversation takes you to a page, and whether it's Settings you want. */ @State private var jump: String?; @State private var setup = false
-    @State private var paths: [Page: [String]] = [:]; @Namespace private var space; @Environment(\.scenePhase) private var phase
+    @State private var paths: [Page: [String]] = [:]; @State private var tops: [Page: Int] = [:]; @State private var side = 1.0; @Namespace private var space; @Environment(\.scenePhase) private var phase
     var body: some View {
         TabView(selection: $page) {
-            Tab("Today", systemImage: "tray", value: Page.today) { stack(.today) { TodayPage(mac: mac, only: only, jump: $jump, open: open) { goal in if goal { page = .goals }; writing = true } } }
-            Tab("Upcoming", systemImage: "calendar", value: Page.soon) { stack(.soon) { SoonPage(mac: mac, only: only, jump: $jump, open: open) } }
-            Tab("Goals", systemImage: "target", value: Page.goals) { stack(.goals) { GoalsPage(mac: mac, only: only, space: space, open: open) } }
-            Tab("Done", systemImage: "checkmark.circle", value: Page.done) { stack(.done) { DonePage(mac: mac, only: only, open: open) } }
+            Tab("Today", image: "i.now", value: Page.today) { stack(.today) { TodayPage(mac: mac, only: only, jump: $jump, open: open) { goal in if goal { page = .goals }; writing = true } } }
+            Tab("Upcoming", image: "i.soon", value: Page.soon) { stack(.soon) { SoonPage(mac: mac, only: only, jump: $jump, open: open) } }
+            Tab("Goals", image: "i.goals", value: Page.goals) { stack(.goals) { GoalsPage(mac: mac, only: only, space: space, open: open) } }
+            Tab("Done", image: "i.done", value: Page.done) { stack(.done) { DonePage(mac: mac, only: only, open: open) } }
         }.tint(Color.blue)
-            .overlay(alignment: .bottom) { if (paths[page] ?? []).isEmpty { Bottom(page: Binding { page } set: { paths[$0] = []; page = $0 }, need: mac.state.map { Places($0).ask.count } ?? 0, talk: mac.state?.talk == nil ? nil : { talking = true }) { writing = true }.transition(.move(edge: .bottom).combined(with: .opacity)) } }.ignoresSafeArea(.keyboard).animation(.snappy(duration: 0.28), value: (paths[page] ?? []).isEmpty)
-            .overlay(alignment: .top) { toast }.sheet(isPresented: $settings) { SettingsView(mac: mac) }
+            .overlay(alignment: .bottom) { if (paths[page] ?? []).isEmpty { Bottom(page: Binding { page } set: { move($0) }, need: mac.state.map { Places($0).ask.count } ?? 0, again: { tops[page, default: 0] += 1 }, talk: mac.state?.talk == nil ? nil : { talking = true }) { writing = true }.transition(.move(edge: .bottom).combined(with: .opacity)) } }.ignoresSafeArea(.keyboard).animation(.snappy(duration: 0.28), value: (paths[page] ?? []).isEmpty)
+            .overlay(alignment: .top) { toast }.alert("Delete “\(mac.sure?.title ?? "")”?", isPresented: Binding { mac.sure != nil } set: { if !$0 { mac.sure = nil } }, presenting: mac.sure) { q in Button("Cancel", role: .cancel) { }; Button("Delete", role: .destructive) { Task { _ = await mac.delete(q.key, q.title) } } } message: { Text($0.ask) }.onAppear { mac.close = { k in let here = paths[page]?.contains(k) == true; for p in paths.keys { paths[p]?.removeAll { $0 == k } }; return here } }.sheet(isPresented: $settings) { SettingsView(mac: mac) }
             .sheet(isPresented: $talking, onDismiss: { if setup { setup = false; settings = true } }) { TalkSheet(mac: mac, go: show) }
             .sheet(isPresented: $writing) { Compose(mac: mac, goal: page == .goals) { k in if let k { page = .goals; paths[.goals] = [k] } } }
             .sensoryFeedback(.success, trigger: mac.finished).sensoryFeedback(.impact(weight: .heavy), trigger: mac.given).sensoryFeedback(.selection, trigger: page)
@@ -25,24 +25,25 @@ struct RootView: View {
         if let t = Spot(k) { only = t.only; paths[t.page] = []; page = t.page; if let f = t.filter { Task { jump = f } } } else if k.hasPrefix("goal:") { page = .goals; paths[.goals] = [k] } else { paths[page] = [k] }
     }
     private func open(_ k: String) { paths[page, default: []].append(k) }
+    private func move(_ p: Page) { side = Bottom.order(p) < Bottom.order(page) ? -1 : 1; paths[p] = []; page = p }
     private func stack(_ p: Page, @ViewBuilder _ v: () -> some View) -> some View {
         NavigationStack(path: Binding { paths[p] ?? [] } set: { paths[p] = $0 }) {
-            Group { if mac.state != nil { v() } else { waiting } }.background { Air() }.toolbarVisibility(.hidden, for: .tabBar)
-                .toolbar { ToolbarItem(placement: .topBarLeading) { filter }; ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { settings = true } } }.toolbarTitleDisplayMode(.inline)
+            Group { if mac.state != nil { v() } else { waiting } }.environment(\.toTop, tops[p] ?? 0).modifier(Glide(on: page == p, from: side)).background { Air() }.toolbarVisibility(.hidden, for: .tabBar)
+                .toolbar { ToolbarItem(placement: .topBarLeading) { filter }; ToolbarItem(placement: .topBarTrailing) { Button("Settings", icon: "set") { settings = true } } }.toolbarTitleDisplayMode(.inline)
                 .navigationDestination(for: String.self) { k in Group { if k == "day:plan" { DayPage(mac: mac, open: open) } else if k.hasPrefix("goal:") { GoalPage(mac: mac, key: k, open: open).glides(p == .goals ? k : nil, space) } else { ItemView(mac: mac, key: k, open: open) } }.background { Air() }.toolbarVisibility(.hidden, for: .tabBar) }
         }
     }
     private var filter: some View {
         Menu {
             Picker("Show", selection: $only) {
-                Label("Everything", systemImage: "square.stack").tag(String?.none)
-                Section("Areas") { ForEach(mac.state?.areas ?? [], id: \.self) { Label($0, systemImage: $0.areaIcon).tag(String?.some($0)) } }
+                Label("Everything", image: "i.all").tag(String?.none)
+                Section("Areas") { ForEach(mac.state?.areas ?? [], id: \.self) { Label($0, image: "i." + $0.areaIcon).tag(String?.some($0)) } }
                 Section("Projects") { ForEach((mac.state?.projects ?? []).filter { p in mac.state!.items.contains { $0.project == p.name } }, id: \.name) { Text($0.name).tag(String?.some("#" + $0.name)) } }
             }.pickerStyle(.inline)
-        } label: { if let only { Label(only.trimmingCharacters(in: ["#"]), systemImage: only.hasPrefix("#") ? "folder.fill" : only.areaIcon).labelStyle(.titleAndIcon) } else { Label("Show one area", systemImage: "line.3.horizontal.decrease") } }
+        } label: { if let only { Label(only.trimmingCharacters(in: ["#"]), image: "i." + (only.hasPrefix("#") ? "folder" : only.areaIcon)).labelStyle(.titleAndIcon) } else { Label("Show one area", image: "i.filter") } }
     }
     @ViewBuilder private var waiting: some View { if let t = mac.trouble { ContentUnavailableView { Text("Can't see your Mac") } description: { Text(t) } actions: { Button("Try again") { Task { await mac.look() } }.buttonStyle(.glassProminent) } } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) } }
-    @ViewBuilder private var toast: some View { if let t = mac.toast { HStack(spacing: 14) { Text(t).foregroundStyle(Color.ink); if mac.lastDone != nil || mac.lastGone != nil || mac.lastPart != nil { Button("Undo") { Task { await mac.undo() } }.foregroundStyle(Color.blue).fontWeight(.semibold) } }.font(.callout).padding(.horizontal, 18).padding(.vertical, 13).glass(22).padding(.horizontal, 20).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity)) } }
+    @ViewBuilder private var toast: some View { if let t = mac.toast { HStack(spacing: 14) { Text(t).foregroundStyle(Color.ink); if mac.lastDone != nil || mac.lastGone != nil || mac.lastPart != nil { Button("Undo") { Task { await mac.undo() } }.foregroundStyle(Color.blue).fontWeight(.medium) } }.font(.callout).padding(.horizontal, 18).padding(.vertical, 13).glass(22).padding(.horizontal, 20).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity)) } }
 }
 
 /// A place the conversation can name: a page, maybe with a filter on, or one area or project.
@@ -55,16 +56,16 @@ struct Spot: Equatable {
 }
 /// One page of rows, with its headline.
 struct Rows<Head: View, Content: View>: View {
-    @Bindable var mac: Mac; @ViewBuilder var head: Head; @ViewBuilder var content: Content
+    @Environment(\.toTop) private var toTop; @Bindable var mac: Mac; @ViewBuilder var head: Head; @ViewBuilder var content: Content
     var body: some View {
-        List {
-            VStack(alignment: .leading, spacing: 14) { if mac.trouble != nil { Label(mac.waiting > 0 ? "Away from your Mac. \(Words.count(mac.waiting, "change")) to send." : "Away from your Mac. Reminders still work.", systemImage: "wifi.slash").font(.footnote.weight(.medium)).foregroundStyle(Color.mute) }; head }.listRowInsets(.init(top: 0, leading: 20, bottom: 4, trailing: 20)).listRowSeparator(.hidden).listRowBackground(Color.clear)
+        ScrollViewReader { to in List {
+            VStack(alignment: .leading, spacing: 14) { if mac.trouble != nil { Label(mac.waiting > 0 ? "Away from your Mac. \(Words.count(mac.waiting, "change")) to send." : "Away from your Mac. Reminders still work.", systemImage: "wifi.slash").font(.footnote.weight(.medium)).foregroundStyle(Color.mute) }; head }.id("top").listRowInsets(.init(top: 0, leading: 20, bottom: 4, trailing: 20)).listRowSeparator(.hidden).listRowBackground(Color.clear)
             content
-        }.listStyle(.plain).scrollContentBackground(.hidden).contentMargins(.bottom, 64, for: .scrollContent).environment(\.defaultMinListRowHeight, 10).refreshable { await mac.look() }.animation(.spring(duration: 0.45, bounce: 0.2), value: (mac.state?.items.map { $0.key + $0.group } ?? []) + (mac.state?.loop.map { l in l.picks.map { $0.key + $0.state } + ["\(l.open) \(l.closed) \(l.number != nil)"] } ?? []))
+        }.listStyle(.plain).scrollContentBackground(.hidden).contentMargins(.bottom, 64, for: .scrollContent).environment(\.defaultMinListRowHeight, 10).refreshable { await mac.look() }.animation(.spring(duration: 0.45, bounce: 0.2), value: (mac.state?.items.map { $0.key + $0.group } ?? []) + (mac.state?.loop.map { l in l.picks.map { $0.key + $0.state } + ["\(l.open) \(l.closed) \(l.number != nil)"] } ?? [])).onChange(of: toTop) { withAnimation(.snappy) { to.scrollTo("top", anchor: .top) } } }
     }
 }
-struct Hero: View { var title: String; var sub: String; var body: some View { VStack(alignment: .leading, spacing: 3) { Text(title).font(.title2.bold()).tracking(-0.4).foregroundStyle(Color.ink).contentTransition(.numericText()).accessibilityAddTraits(.isHeader); if !sub.isEmpty { Text(sub).font(.footnote).foregroundStyle(Color.mute) } } } }
-struct Head: View { var name: String; var n = 0; var body: some View { HStack(spacing: 6) { Text(name).fontWeight(.semibold).foregroundStyle(Color.mute); if n > 0 { Text("\(n)").foregroundStyle(Color.faint) } }.font(.footnote).listRowInsets(.init(top: 14, leading: 20, bottom: 0, trailing: 20)).listRowSeparator(.hidden).listRowBackground(Color.clear).accessibilityAddTraits(.isHeader) } }
+struct Hero: View { var title: String; var sub: String; var body: some View { VStack(alignment: .leading, spacing: 3) { Text(title).font(.title2.weight(.medium)).tracking(-0.4).foregroundStyle(Color.ink).contentTransition(.numericText()).accessibilityAddTraits(.isHeader); if !sub.isEmpty { Text(sub).font(.footnote).foregroundStyle(Color.mute) } } } }
+struct Head: View { var name: String; var n = 0; var body: some View { HStack(spacing: 6) { Text(name).fontWeight(.medium).foregroundStyle(Color.mute); if n > 0 { Text("\(n)").foregroundStyle(Color.faint) } }.font(.footnote).listRowInsets(.init(top: 14, leading: 20, bottom: 5, trailing: 20)).listRowSeparator(.hidden).listRowBackground(Color.clear).accessibilityAddTraits(.isHeader) } }
 struct Quiet: View { var text: String; var body: some View { Text(text).font(.subheadline).foregroundStyle(Color.faint).listRowInsets(.init(top: 8, leading: 20, bottom: 8, trailing: 20)).listRowSeparator(.hidden).listRowBackground(Color.clear) } }
 extension ListState {
     func shown(_ g: String, _ only: String?) -> [Item] { group(g).filter { $0.key != "day:close" }.filter { only == nil || (only!.hasPrefix("#") ? $0.project == only!.dropFirst() : $0.area == only) } }
@@ -91,23 +92,24 @@ struct TodayPage: View {
                     Place(name: "To do", n: o.todo.count)
                     if let line, !wrap { Thread3(mac: mac, loop: line, open: open) }
                     if let first { Focus(mac: mac, item: first, open: open, skip: todo.isEmpty ? nil : { withAnimation(.spring(duration: 0.4, bounce: 0.15)) { skipped.insert(first.key); if o.todo.allSatisfy({ skipped.contains($0.key) }) { skipped = [] }; top = o.todo.first { !skipped.contains($0.key) && $0.key != first.key }?.key ?? "" } }).id("card " + first.key).transition(.asymmetric(insertion: .scale(scale: 0.94).combined(with: .opacity), removal: .opacity)).quietRow(top: 6, bottom: 8) }
-                    rows(todo, "todo", 4, pick)
-                    if let line { ForEach(moved, id: \.slot) { Settled(mac: mac, pick: $0, item: find($0), open: open).quietRow(top: 0, bottom: 0) }; if !wrap, line.at > 0 { Still(mark: "eve", title: line.open ? "Then, what today did" : "Tonight at \(Words.clock(line.at))", note: line.open ? "Your real numbers, and what comes tomorrow" : "One minute: say how it went, and see what moved").quietRow(top: 0, bottom: 0) } }
+                    let eve = !wrap && (line?.at ?? 0) > 0
+                    rows(todo, "todo", 4, pick, after: !moved.isEmpty || eve)
+                    if let line { ForEach(moved, id: \.slot) { Settled(mac: mac, pick: $0, item: find($0), open: open).seat(todo.isEmpty && $0.slot == moved.first?.slot, !eve && $0.slot == moved.last?.slot) }; if eve { Still(mark: "eve", title: line.open ? "Then, what today did" : "Tonight at \(Words.clock(line.at))", note: line.open ? "Your real numbers, and what comes tomorrow" : "One minute: say how it went, and see what moved").seat(todo.isEmpty && moved.isEmpty) } }
                 }
                 if see("claude"), !o.claude.isEmpty || !spare.isEmpty { Place(name: "Claude", n: o.claude.count); AtWork(mac: mac, items: o.claude, open: open); Offers(mac: mac, items: spare) }
                 if fresh(s) {
                     Head(name: "Good places to start")
-                    Starter(icon: "target", tint: .g2, title: "Reach a goal", note: "Say what you want. Claude writes the steps and takes the ones it can.") { write(true) }
-                    Starter(icon: "calendar", tint: .blue, title: "Remember something", note: "Type it with a time, and it comes back until it's done.") { write(false) }
-                    Starter(icon: "sparkles", tint: .blue, title: "Hand something to an agent", note: "It works on its own, and you check what it made.") { write(false) }
+                    Starter(icon: "goals", tint: .g2, title: "Reach a goal", note: "Say what you want. Claude writes the steps and takes the ones it can.") { write(true) }
+                    Starter(icon: "soon", tint: .blue, title: "Remember something", note: "Type it with a time, and it comes back until it's done.") { write(false) }
+                    Starter(icon: "agents", tint: .blue, title: "Hand something to an agent", note: "It works on its own, and you check what it made.") { write(false) }
                 }
                 if only == nil, pick.isEmpty, let d = s.day { DayStrip(mac: mac, day: d, open: open) }
                 if !hidden.isEmpty, see("todo") {
                     let on = full.contains("rest") || only != nil
-                    Button { flip("rest") } label: { HStack(alignment: .firstTextBaseline, spacing: 7) { Text("Later").font(.headline).foregroundStyle(Color.ink); Text(hidden).font(.footnote).foregroundStyle(Color.mute); Spacer(); if only == nil { Turn(on: on) } }.frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).disabled(only != nil).accessibilityValue(on ? "Open" : "Closed").quietRow(top: 14, bottom: 0)
+                    Button { flip("rest") } label: { HStack(alignment: .firstTextBaseline, spacing: 7) { Text("Later").font(.headline).foregroundStyle(Color.ink); Text(hidden).font(.footnote).foregroundStyle(Color.mute); Spacer(); if only == nil { Turn(on: on) } }.frame(minHeight: 40).contentShape(.rect) }.buttonStyle(.plain).disabled(only != nil).accessibilityValue(on ? "Open" : "Closed").quietRow(top: 14, bottom: 0)
                     if on { rows(later, "later", 6, ""); if !o.chats.isEmpty { Head(name: "Claude chats", n: o.chats.count); rows(o.chats, "chats", 4, "") } }
                 }
-                if see("done"), counts["done"]! > 0 { Place(name: "Done", n: counts["done"]!); ForEach(some, id: \.slot) { Settled(mac: mac, pick: $0, item: find($0), open: open).quietRow(top: 0, bottom: 0) }; rows(o.done, "done", 3, pick) }
+                if see("done"), counts["done"]! > 0 { Place(name: "Done", n: counts["done"]!); ForEach(some, id: \.slot) { Settled(mac: mac, pick: $0, item: find($0), open: open).seat($0.slot == some.first?.slot, o.done.isEmpty && $0.slot == some.last?.slot) }; rows(o.done, "done", 3, pick, before: !some.isEmpty) }
                 if counts.values.allSatisfy({ $0 == 0 }), hidden.isEmpty, line == nil, !fresh(s) { Quiet(text: "Add something below, like “call the bank tomorrow 9am”.") }
             }.onChange(of: first?.key, initial: true) { top = first?.key ?? "" }.onChange(of: only) { one = "" }.onChange(of: jump, initial: true) { _, j in guard let j, Places.names.contains(where: { $0.0 == j }) else { return }; one = j; jump = nil }
         }
@@ -121,14 +123,15 @@ struct TodayPage: View {
         return Array((a.filter { $0.who == "claude" } + a.filter { $0.who != "claude" }).prefix(max(0, 3 - s.items.filter { ["working", "waiting"].contains($0.job?.state ?? "") }.count)))
     }
     /// A few rows, and the rest when you ask.
-    @ViewBuilder private func rows(_ a: [Item], _ k: String, _ cap: Int, _ pick: String) -> some View {
+    @ViewBuilder private func rows(_ a: [Item], _ k: String, _ cap: Int, _ pick: String, before: Bool = false, after: Bool = false) -> some View {
         let more = a.count > cap + 1 && pick != k, all = full.contains(k) || !more
-        ForEach(all ? a : Array(a.prefix(cap))) { Line(mac: mac, item: $0, open: open, how: k) }
-        if more { Button(all ? "Show less" : "Show \(a.count - cap) more") { flip(k) }.buttonStyle(.plain).font(.footnote.weight(.medium)).foregroundStyle(Color.mute).frame(minHeight: 36).padding(.leading, 32).contentShape(.rect).quietRow(top: 0, bottom: 0) }
+        let some = all ? a : Array(a.prefix(cap))
+        ForEach(some) { Line(mac: mac, item: $0, open: open, how: k, first: !before && $0.key == some.first?.key, last: !more && !after && $0.key == some.last?.key) }
+        if more { Button(all ? "Show less" : "Show \(a.count - cap) more") { flip(k) }.buttonStyle(.plain).font(.footnote.weight(.medium)).foregroundStyle(Color.mute).frame(minHeight: 32).padding(.leading, 29).contentShape(.rect).seat(false, !after) }
     }
 }
-struct Starter: View { var icon: String; var tint: Color; var title: String; var note: String; var go: () -> Void; var body: some View { Button(action: go) { HStack(spacing: 12) { Image(systemName: icon).font(.system(size: 17, weight: .medium)).foregroundStyle(tint).frame(width: 22); VStack(alignment: .leading, spacing: 2) { Text(title).font(.callout.weight(.medium)).foregroundStyle(Color.ink); Text(note).font(.footnote).foregroundStyle(Color.mute) }.multilineTextAlignment(.leading); Spacer(minLength: 0); Turn(on: false) }.frame(minHeight: 56).contentShape(.rect) }.buttonStyle(.plain).quietRow(top: 2, bottom: 2) } }
-struct Turn: View { var on: Bool; var body: some View { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.faint).rotationEffect(.degrees(on ? 90 : 0)).accessibilityHidden(true) } }
+struct Starter: View { var icon: String; var tint: Color; var title: String; var note: String; var go: () -> Void; var body: some View { Button(action: go) { HStack(spacing: 12) { Glyph(icon, 20).foregroundStyle(tint).frame(width: 22); VStack(alignment: .leading, spacing: 2) { Text(title).font(.callout.weight(.medium)).foregroundStyle(Color.ink); Text(note).font(.footnote).foregroundStyle(Color.mute) }.multilineTextAlignment(.leading); Spacer(minLength: 0); Turn(on: false) }.frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).quietRow(top: 2, bottom: 2) } }
+struct Turn: View { var on: Bool; var body: some View { Image(systemName: "chevron.right").font(.footnote.weight(.medium)).foregroundStyle(Color.faint).rotationEffect(.degrees(on ? 90 : 0)).accessibilityHidden(true) } }
 /// What Claude can take off the list, one tap away.
 struct Offers: View {
     @Bindable var mac: Mac; var items: [Item]; @State private var on = false; @State private var out: Set<String> = []; @State private var busy = false
@@ -136,13 +139,13 @@ struct Offers: View {
         if !items.isEmpty {
             let kept = items.filter { !out.contains($0.key) }
             VStack(alignment: .leading, spacing: 0) {
-                Button { withAnimation(.snappy) { on.toggle() } } label: { HStack(spacing: 12) { Image(systemName: "sparkles").font(.system(size: 16, weight: .semibold)).frame(width: 18); Text("Claude can take \(items.count > 1 ? "\(items.count) things" : "one thing") off your list").font(.callout.weight(.semibold)).multilineTextAlignment(.leading); Spacer(minLength: 0); Turn(on: on) }.foregroundStyle(Color.blue).frame(minHeight: 50).contentShape(.rect) }.buttonStyle(.plain).accessibilityValue(on ? "Open" : "Closed")
+                Button { withAnimation(.snappy) { on.toggle() } } label: { HStack(spacing: 12) { Glyph("agents", 18); Text("Claude can take \(items.count > 1 ? "\(items.count) things" : "one thing") off your list").font(.callout.weight(.medium)).multilineTextAlignment(.leading); Spacer(minLength: 0); Turn(on: on) }.foregroundStyle(Color.blue).frame(minHeight: 43).contentShape(.rect) }.buttonStyle(.plain).accessibilityValue(on ? "Open" : "Closed")
                 if on {
-                    ForEach(items) { i in Button { withAnimation(.snappy) { if out.remove(i.key) == nil { out.insert(i.key) } } } label: { HStack(spacing: 12) { Ring(group: out.contains(i.key) ? "unpick" : "pick"); VStack(alignment: .leading, spacing: 2) { Text(i.title.components(separatedBy: "\n")[0]).font(.callout.weight(.medium)).foregroundStyle(Color.ink); Text(i.goal.map { "For \($0.title)" } ?? (i.project.isEmpty ? i.area ?? "" : i.project)).font(.footnote).foregroundStyle(Color.mute) }.lineLimit(1); Spacer(minLength: 0) }.frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityAddTraits(out.contains(i.key) ? [] : .isSelected) }
+                    ForEach(items) { i in Button { withAnimation(.snappy) { if out.remove(i.key) == nil { out.insert(i.key) } } } label: { HStack(spacing: 12) { Ring(group: out.contains(i.key) ? "unpick" : "pick"); VStack(alignment: .leading, spacing: 2) { Text(i.title.components(separatedBy: "\n")[0]).font(.callout.weight(.medium)).foregroundStyle(Color.ink); Text(i.goal.map { "For \($0.title)" } ?? (i.project.isEmpty ? i.area ?? "" : i.project)).font(.footnote).foregroundStyle(Color.mute) }.lineLimit(1); Spacer(minLength: 0) }.frame(minHeight: 42).contentShape(.rect) }.buttonStyle(.plain).accessibilityAddTraits(out.contains(i.key) ? [] : .isSelected) }
                     Button { busy = true; Task { if await mac.hand(kept) { withAnimation(.snappy) { on = false } }; busy = false } } label: { if busy { ProgressView().tint(.white) } else { Text(kept.count > 1 ? "Start \(kept.count) agents" : "Start an agent") } }.buttonStyle(Main()).disabled(kept.isEmpty || busy).padding(.top, 10)
                     Text("You check the work before it counts.").font(.footnote).foregroundStyle(Color.mute).frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
-            }.padding(.horizontal, on ? 14 : 0).background { if on { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.action.opacity(0.1)) } }.quietRow(top: 8, bottom: 0)
+            }.seat()
         }
     }
 }
@@ -162,26 +165,26 @@ struct Focus: View {
         let i = item, r = i.prep, yes = { press { await mac.done(i) } }, some = { press { await mac.part(i) } }, later = { press { await mac.remind(i.key, at: Soon.tomorrow.date()) } }
         if ask { HStack(spacing: 8) { Button("Yes", action: yes).buttonStyle(OnCard()); Button("Part of it", action: some).buttonStyle(OnCard(strong: false)); Button("Not today", action: later).buttonStyle(OnCard(strong: false)) } }
         else if r?.ready == true { VStack(spacing: 8) { Button("Start") { tap(i.key) }.buttonStyle(OnCard()); HStack(spacing: 8) { if r!.finishes || pick?.slot.isEmpty != false { Button("I did it", action: yes).buttonStyle(OnCard(strong: false)) } else { Button("I did my part", action: some).buttonStyle(OnCard(strong: false)) }; Button("Tomorrow", action: later).buttonStyle(OnCard(strong: false)) } } }
-        else { VStack(spacing: 8) { HStack(spacing: 8) { Button("I did it", action: yes).buttonStyle(OnCard()); Button("Tomorrow", action: later).buttonStyle(OnCard(strong: false)) }; if r?.state != "thinking", r?.state != "none" { Button { press { await mac.loop("prep", i.key) } } label: { Label("Make it easy to start", systemImage: "sparkles") }.buttonStyle(OnCard(strong: false)) } } }
+        else { VStack(spacing: 8) { HStack(spacing: 8) { Button("I did it", action: yes).buttonStyle(OnCard()); Button("Tomorrow", action: later).buttonStyle(OnCard(strong: false)) }; if r?.state != "thinking", r?.state != "none" { Button { press { await mac.loop("prep", i.key) } } label: { Text("Make it easy to start") }.buttonStyle(OnCard(strong: false)) } } }
     }
     var body: some View {
         let i = item, j = i.job, asks = j?.state == "question", claude = i.who == "claude" && i.canGive, from = !i.project.isEmpty ? i.project : i.area.flatMap { $0.isEmpty ? nil : $0 } ?? (i.kind == "session" ? "Claude chat" : "Now")
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 7) { if i.project.isEmpty, let a = i.area, !a.isEmpty { Image(systemName: a.areaIcon).accessibilityHidden(true) }; Text(from); Spacer(); if let skip { Button(pick == nil ? "Skip" : "Swap") { if !moved { skip() } }.buttonStyle(.plain).frame(minWidth: 44, minHeight: 36, alignment: .trailing).contentShape(.rect) } }.frame(minHeight: 36).font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.88)).lineLimit(1)
-            Button { tap(i.key) } label: { VStack(alignment: .leading, spacing: 6) { Text(name).font(.title2.bold()).tracking(-0.4).foregroundStyle(.white).lineLimit(3); if !about.isEmpty { Text(about).font(.subheadline).foregroundStyle(.white.opacity(0.86)).lineLimit(asks || yours ? 4 : 2) }; if let v = j?.verdict { Label(v.text, systemImage: v.tone == "good" ? "checkmark.seal.fill" : "exclamationmark.circle.fill").labelStyle(Tight()).font(.subheadline.weight(.medium)).foregroundStyle(.white).padding(.top, 4) } }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
-            if yours { answers.disabled(busy).padding(.top, 16) } else { HStack(spacing: 8) {
+            HStack(spacing: 7) { if i.project.isEmpty, let a = i.area, !a.isEmpty { Glyph(a.areaIcon, 16) }; Text(from); Spacer(); if let skip { Button(pick == nil ? "Skip" : "Swap") { if !moved { skip() } }.buttonStyle(.plain).frame(minWidth: 44, minHeight: 32, alignment: .trailing).contentShape(.rect) } }.frame(minHeight: 32).font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.88)).lineLimit(1)
+            Button { tap(i.key) } label: { VStack(alignment: .leading, spacing: 6) { Text(name).font(.title3.weight(.medium)).tracking(-0.3).foregroundStyle(.white).lineLimit(3); if !about.isEmpty { Text(about).font(.subheadline).foregroundStyle(.white.opacity(0.86)).lineLimit(asks || yours ? 4 : 2) }; if let v = j?.verdict { Label(v.text, systemImage: v.tone == "good" ? "checkmark.seal.fill" : "exclamationmark.circle.fill").labelStyle(Tight()).font(.subheadline.weight(.medium)).foregroundStyle(.white).padding(.top, 4) } }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
+            if yours { answers.disabled(busy).padding(.top, 11) } else { HStack(spacing: 8) {
                 if mine {
-                    if i.mail != nil, i.prep?.ready == true { Button("Read the reply") { tap(i.key) }.buttonStyle(OnCard()) } else if let m = i.mail, let u = URL(string: m.url) { Button("Reply") { if !moved { visit(u) } }.buttonStyle(OnCard()) } else if claude { Button { press { _ = await mac.hand(i) } } label: { Label("Start with an agent", systemImage: "sparkles") }.buttonStyle(OnCard()) } else { Button("I did it") { press { await mac.done(i) } }.buttonStyle(OnCard()) }
+                    if i.mail != nil, i.prep?.ready == true { Button("Read the reply") { tap(i.key) }.buttonStyle(OnCard()) } else if let m = i.mail, let u = URL(string: m.url) { Button("Reply") { if !moved { visit(u) } }.buttonStyle(OnCard()) } else if claude { Button { press { _ = await mac.hand(i) } } label: { Label("Start with an agent", glyph: "agents", 17) }.buttonStyle(OnCard()) } else { Button("I did it") { press { await mac.done(i) } }.buttonStyle(OnCard()) }
                     Button("Tomorrow") { press { await mac.remind(i.key, at: Soon.tomorrow.date()) } }.buttonStyle(OnCard(strong: false)).frame(maxWidth: 124)
                 } else if asks, let o = j?.options, (1...2).contains(o.count), o.allSatisfy({ $0.count < 22 }) {
                     ForEach(Array(o.enumerated()), id: \.offset) { n, w in Button(w) { press { if await mac.act(i.key, "tell", w) { mac.say("Sent. The same agent is picking it up.") } } }.buttonStyle(OnCard(strong: n == 0)) }
                 } else { Button(i.number != nil ? "Update the number" : i.kind == "goal" ? i.why.contains("ready") ? "See the plan" : "Open the goal" : i.kind == "day" ? "See the plan" : j?.state == "question" || i.ask?.isEmpty == false ? "Answer" : j?.state == "review" ? j?.desk == true ? "Read it" : "Review" : "Open") { tap(i.key) }.buttonStyle(OnCard()); if i.kind == "session" { Button("Done") { press { await mac.done(i) } }.buttonStyle(OnCard(strong: false)).frame(maxWidth: 124) } }
-            }.disabled(busy).padding(.top, 16) }
+            }.disabled(busy).padding(.top, 11) }
             if yours, leads, let g = i.goal, let m = mac.state?.result(g.id) { Toward(result: m, quiet: true) { tap("goal:" + g.id) }.padding(.top, 14) }
-        }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 20)
+        }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
             .background { Indigo() }
             .offset(x: x).rotationEffect(.degrees(still ? 0 : x / 45), anchor: .bottom)
-            .background { HStack { if mine { Label("Done", systemImage: "checkmark").foregroundStyle(Color.good).opacity(x > 24 ? min(1, x / 90) : 0) }; Spacer(); if skip != nil { Label(pick == nil ? "Next" : "Swap", systemImage: pick == nil ? "arrow.right" : "arrow.triangle.2.circlepath").foregroundStyle(Color.mute).opacity(x < -24 ? min(1, -x / 90) : 0) } }.font(.subheadline.weight(.semibold)).padding(.horizontal, 6).accessibilityHidden(true) }
+            .background { HStack { if mine { Label("Done", glyph: "check", 18).foregroundStyle(Color.good).opacity(x > 24 ? min(1, x / 90) : 0) }; Spacer(); if skip != nil { Label(pick == nil ? "Next" : "Swap", glyph: "next", 18).foregroundStyle(Color.mute).opacity(x < -24 ? min(1, -x / 90) : 0) } }.font(.subheadline.weight(.medium)).padding(.horizontal, 6).accessibilityHidden(true) }
             .simultaneousGesture(DragGesture(minimumDistance: 24).updating($pulling) { _, on, _ in on = true }.onChanged { g in guard !busy, abs(g.translation.width) > abs(g.translation.height) * 1.4 else { return }; moved = true; let d = g.translation.width; x = d > 0 && !mine || d < 0 && skip == nil ? d * 0.15 : d }.onEnded { g in
                 let d = x; if d > 110, mine { withAnimation(.easeOut(duration: 0.2)) { x = 500 }; run { await mac.done(item); try? await Task.sleep(for: .milliseconds(700)); x = 0 } } else if d < -90, let skip { skip(); if pick != nil { withAnimation(.spring(duration: 0.4, bounce: 0.2)) { x = 0 } } } else { withAnimation(.spring(duration: 0.4, bounce: 0.35)) { x = 0 } }
             })
@@ -196,35 +199,36 @@ struct Focus: View {
 }
 /// A row, with what you can do by swiping it.
 struct Line: View {
-    @Bindable var mac: Mac; var item: Item; var open: (String) -> Void; var up: Bool?; var down: Bool?; /** Under a heading that already says the day. */ var clock = false; /** Which place it stands in on Today. */ var how = ""
+    @Bindable var mac: Mac; var item: Item; var open: (String) -> Void; var up: Bool?; var down: Bool?; /** Under a heading that already says the day. */ var clock = false; /** Which place it stands in on Today. */ var how = ""; /** Where it stands on its card. */ var first = true; var last = true
     var body: some View {
         let i = item
         Button { open(i.key) } label: { Row(item: i, how: how, clock: clock, color: mac.state?.projects.first { $0.name == i.project }?.color, finish: i.canFinish ? { Task { await mac.done(i) } } : nil) }.buttonStyle(.plain).strand(up, down)
-            .listRowInsets(.init(top: 0, leading: 20, bottom: 0, trailing: 20)).listRowBackground(Color.clear).listRowSeparator(.hidden)
-            .accessibilityActions { if i.canFinish { Button("Mark done") { Task { await mac.done(i) } } }; if can { Button("Give to an agent") { give() } }; if i.isOpen { Button("Tomorrow") { tomorrow() } } }
-            .swipeActions(edge: .trailing) {
-                if i.group == "done" { Button("Bring back", systemImage: "arrow.uturn.backward") { Task { await mac.act(i.key, "undo") } }.tint(Color.action) }
-                else if i.group != "work", i.kind != "goal", i.kind != "day", i.number == nil { Button(i.kind == "issue" ? "Hide" : (i.job?.files.isEmpty ?? true) ? "Done" : "Drop", systemImage: "checkmark") { Task { await mac.done(i) } }.tint(Color.good) }
-                if i.isOpen { Button("Tomorrow", systemImage: "sun.horizon") { tomorrow() }.tint(Color.dot) }
-            }
-            .swipeActions(edge: .leading) { if can { Button("Give to an agent", systemImage: "sparkles") { give() }.tint(Color.action) } }
+            .seat(first, last)
+            .accessibilityActions { if i.canFinish { Button("Mark done") { Task { await mac.done(i) } } }; if mac.canHand(i) { Button("Give to an agent") { give() } }; if i.isOpen { Button("Tomorrow") { tomorrow() } }; if i.canBin { Button("Delete") { mac.bin(i) } } }
+            .modifier(Acts(mac: mac, item: i))
     }
-    private var can: Bool { item.canGive && (item.isDesk || mac.state?.projects.first { $0.name == item.project }?.give != nil) }
     private func tomorrow() { Task { await mac.remind(item.key, at: Soon.tomorrow.date()) } }
-    private func give() { Task { if await mac.act(item.key, "give", mac.state?.projects.first { $0.name == item.project }?.give?.lands ?? "") { mac.given += 1; mac.say("An agent has it.") } } }
+    private func give() { Task { _ = await mac.hand(item) } }
 }
 struct Row: View {
     var item: Item; var how = ""; var clock = false; var color: String?; var finish: (() -> Void)?; @State private var hit = false
-    private var mark: String { item.group == "done" ? "done" : item.mail != nil ? "mail" : how == "ask" ? "need" : item.isOpen && item.who == "claude" && item.canGive ? "claude" : item.dueNow ? "due" : item.group }
+    private var mark: String { item.group == "done" ? "done" : how == "ask" ? asks : item.mail != nil ? "mail" : item.isOpen && item.who == "claude" && item.canGive ? "claude" : item.dueNow ? "due" : item.group }
     var body: some View {
         HStack(spacing: 12) {
-            if let finish { Button { hit = true; finish() } label: { Ring(group: hit ? "done" : mark).scaleEffect(hit ? 1.25 : 1).animation(.spring(duration: 0.35, bounce: 0.6), value: hit).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.horizontal, -13).padding(.vertical, -8).accessibilityLabel("Mark done").onChange(of: item.due) { hit = false }.onChange(of: item.group) { hit = false } } else { Ring(group: mark) }
+            if let finish { Button { hit = true; finish() } label: { Ring(group: hit ? "done" : mark).scaleEffect(hit ? 1.25 : 1).animation(.spring(duration: 0.35, bounce: 0.6), value: hit).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.horizontal, -13.5).padding(.vertical, -9).accessibilityLabel("Mark done").onChange(of: item.due) { hit = false }.onChange(of: item.group) { hit = false } } else { Ring(group: mark) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title.components(separatedBy: "\n")[0]).font(.callout.weight(.medium)).strikethrough(how == "done", color: .faint).foregroundStyle(item.group == "done" ? Color.mute : .ink).lineLimit(1)
-                if !sub.isEmpty || !warm.isEmpty { HStack(spacing: 7) { if !warm.isEmpty { Text(warm).foregroundStyle(Color.mute).layoutPriority(1) }; Text(sub).foregroundStyle(Color.faint) }.font(.footnote).lineLimit(1) }
+                if !(sub + warm + item.project + (item.area ?? "")).isEmpty { HStack(spacing: 8) { place; if !warm.isEmpty { Text(warm).foregroundStyle(Color.mute).layoutPriority(1) }; if !sub.isEmpty { Text(sub).foregroundStyle(Color.faint) } }.font(.caption).lineLimit(1) }
             }; Spacer(minLength: 0)
-            HStack(spacing: 7) { if !time.isEmpty { Text(time).font(.footnote).monospacedDigit().foregroundStyle(Color.faint) }; if !item.project.isEmpty { RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(color.map(Color.init(hex:)) ?? .faint).frame(width: 9, height: 9).accessibilityLabel(item.project) } else if let a = item.area { Image(systemName: a.areaIcon).font(.footnote).foregroundStyle(Color.area(a)).accessibilityLabel(a) } }.frame(minWidth: 20, alignment: .trailing)
-        }.padding(.vertical, 3).frame(minHeight: 48).contentShape(.rect).accessibilityElement(children: finish == nil ? .combine : .contain)
+            if !time.isEmpty { Text(time).font(.caption).monospacedDigit().foregroundStyle(Color.faint) }
+        }.padding(.vertical, 3).frame(minHeight: 42).contentShape(.rect).accessibilityElement(children: finish == nil ? .combine : .contain)
+    }
+    /// What it needs from you: the shape says what, the colour says it's your turn.
+    private var asks: String { item.mail != nil ? "ask.mail" : item.kind == "goal" ? "ask.goals" : item.kind == "day" ? "ask.soon" : item.job?.state == "question" || item.kind == "session" ? "ask.need" : item.job?.state == "review" || item.number != nil ? "ask.review" : "need" }
+    /// Where it belongs, by name: the project or the part of your life.
+    @ViewBuilder private var place: some View {
+        if !item.project.isEmpty { HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(color.map(Color.init(hex:)) ?? .faint).frame(width: 7, height: 7); Text(item.project).foregroundStyle(Color.mute) }.layoutPriority(2) }
+        else if let a = item.area, !a.isEmpty { HStack(spacing: 5) { Glyph(a.areaIcon, 12).foregroundStyle(Color.area(a)); Text(a).foregroundStyle(Color.mute) }.layoutPriority(2) }
     }
     private var warm: String { item.group == "need" || item.kind == "backup" ? item.why : "" }
     private var sub: String { if item.group == "done", let p = item.proof, !p.isEmpty { return p }; if warm.isEmpty, !item.why.isEmpty { return item.why }; if let g = item.goal, item.job == nil { return "For \(g.title)" }; return "" }

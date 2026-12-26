@@ -3,7 +3,7 @@ import SwiftUI
 /// Everything in one of four places, so you always know what you're looking at: it needs you, it's yours to do, Claude has it, or it's done. The rest is for later. The Mac sorts the same way.
 struct Places: Equatable {
     var ask: [Item] = [], todo: [Item] = [], claude: [Item] = [], done: [Item] = [], chats: [Item] = [], later: [Item] = [], dated: [Item] = []
-    static let names: [(String, String, String)] = [("ask", "Needs you", "need"), ("todo", "To do", "next"), ("claude", "Claude", "work"), ("done", "Done", "done")]
+    static let names: [(String, String, String)] = [("ask", "Needs you", "need"), ("todo", "To do", "next"), ("claude", "Claude", "claude"), ("done", "Done", "done")]
     init(_ s: ListState, _ only: String? = nil, order: [String] = [], now: Date = .now) {
         let dawn = Words.start(now).timeIntervalSince1970 * 1000, night = dawn + 86_400_000, owed = Set((s.ahead?.owed ?? []).map(\.key))
         for g in ["need", "work", "next", "done"] { for i in s.shown(g, only) {
@@ -28,9 +28,9 @@ struct Tile<Mark: View>: View {
     var body: some View {
         Button { withAnimation(.spring(duration: 0.45, bounce: 0.2), act) } label: {
             VStack(spacing: 4) {
-                HStack(spacing: 6) { mark; Text("\(n)").font(.callout.weight(.semibold)).monospacedDigit().contentTransition(.numericText()) }
+                HStack(spacing: 6) { mark; Text("\(n)").font(.callout.weight(.medium)).monospacedDigit().contentTransition(.numericText()) }
                 Text(name).font(.caption).foregroundStyle(on ? .white.opacity(0.9) : Color.mute).minimumScaleFactor(0.75)
-            }.lineLimit(1).foregroundStyle(on ? .white : Color.ink).padding(.horizontal, 4).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: 54).background(on ? Color.action : .up, in: .rect(cornerRadius: 16)).contentShape(.rect)
+            }.lineLimit(1).foregroundStyle(on ? .white : Color.ink).padding(.horizontal, 4).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: 46).background(on ? Color.action : .up, in: .rect(cornerRadius: 14)).contentShape(.rect)
         }.buttonStyle(Press()).disabled(off).opacity(off ? 0.5 : 1).accessibilityElement(children: .ignore).accessibilityLabel("\(name), \(n)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -38,11 +38,11 @@ struct Tile<Mark: View>: View {
 struct PlaceChips: View {
     var counts: [String: Int]; @Binding var one: String
     var body: some View {
-        HStack(spacing: 7) { ForEach(Places.names, id: \.0) { k, name, mark in let n = counts[k] ?? 0; Tile(name: name, n: n, on: one == k, off: n == 0) { Ring(group: mark, size: 15, on: one == k) } act: { one = one == k ? "" : k } } }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        HStack(spacing: 7) { ForEach(Places.names, id: \.0) { k, name, mark in let n = counts[k] ?? 0; Tile(name: name, n: n, on: one == k, off: n == 0) { Ring(group: mark, size: 14, on: one == k) } act: { one = one == k ? "" : k } } }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 /// The name of a place, big enough to find with your thumb moving.
 struct Place: View {
     var name: String; var n = 0; var link = ""; var go: () -> Void = { }
-    var body: some View { HStack(alignment: .firstTextBaseline, spacing: 7) { Text(name).font(.headline).foregroundStyle(Color.ink); if n > 0 { Text("\(n)").font(.subheadline).monospacedDigit().foregroundStyle(Color.faint) }; Spacer(minLength: 0); if !link.isEmpty { Button(link, action: go).buttonStyle(.plain).font(.footnote.weight(.medium)).foregroundStyle(Color.blue).frame(minHeight: 32) } }.frame(minHeight: 32).quietRow(top: 20, bottom: 0).accessibilityElement(children: .contain).accessibilityAddTraits(.isHeader) }
+    var body: some View { HStack(alignment: .firstTextBaseline, spacing: 7) { Text(name).font(.headline).foregroundStyle(Color.ink); if n > 0 { Text("\(n)").font(.subheadline).monospacedDigit().foregroundStyle(Color.faint) }; Spacer(minLength: 0); if !link.isEmpty { Button(link, action: go).buttonStyle(.plain).font(.footnote.weight(.medium)).foregroundStyle(Color.blue).frame(minHeight: 29) } }.frame(minHeight: 29).quietRow(top: 20, bottom: 0).accessibilityElement(children: .contain).accessibilityAddTraits(.isHeader) }
 }

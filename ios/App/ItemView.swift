@@ -1,10 +1,10 @@
 import SwiftUI
 
 struct ItemView: View {
-    @Bindable var mac: Mac; var key: String; var open: (String) -> Void = { _ in }; @State private var number = ""; @State private var text = ""; @State private var busy = false; @State private var sure = false; @State private var lands: String?; @Environment(\.dismiss) private var dismiss; @Environment(\.openURL) private var openURL; @FocusState private var editing: Bool
+    @Bindable var mac: Mac; var key: String; var open: (String) -> Void = { _ in }; @State private var number = ""; @State private var text = ""; @State private var busy = false; @State private var lands: String?; @Environment(\.dismiss) private var dismiss; @Environment(\.openURL) private var openURL; @FocusState private var editing: Bool
     var body: some View {
         Group { if let i = mac.state?.items.first(where: { $0.key == key }) { if let j = i.job { JobPage(mac: mac, item: i, job: j) } else { page(i) } } else { Text("This one is finished.").font(.ui(17)).foregroundStyle(Color.mute).frame(maxWidth: .infinity, maxHeight: .infinity) } }
-            .toolbarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline).toolbar { if let i = mac.state?.items.first(where: { $0.key == key }), i.canBin { Button("Delete", icon: "trash") { mac.bin(i) }.tint(Color.mute) } }
     }
     private func page(_ i: Item) -> some View {
         ScrollView {
@@ -12,10 +12,10 @@ struct ItemView: View {
                 if i.kind == "task", i.group != "done" { TextField("Task", text: $text, axis: .vertical).font(.ui(24, "Medium", .title2)).foregroundStyle(Color.ink).focused($editing).onAppear { text = i.title }.onChange(of: editing) { _, on in if !on { Task { await save(i) } } } }
                 else { Text(i.title).font(.ui(24, "Medium", .title2)).tracking(-0.3).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader) }
                 if let m = i.mail { if !m.want.isEmpty { Text(m.want).foregroundStyle(Color.ink) }; link(Link(label: m.subject, note: "From \(m.from)", url: m.url)); if i.isOpen { ReplyBlock(mac: mac, item: i) } }
-                if let c = i.cal { Label("\(c.title), \(Words.day(c.from)) at \(Words.clock(c.from))", systemImage: "calendar").labelStyle(Tight()).font(.subheadline).foregroundStyle(Color.mute) }
+                if let c = i.cal { Label("\(c.title), \(Words.day(c.from)) at \(Words.clock(c.from))", glyph: "soon", 16).labelStyle(Tight()).font(.subheadline).foregroundStyle(Color.mute) }
                 if ReadyBlock.fits(i) { ReadyBlock(mac: mac, item: i) }
                 if i.dueNow { due(i) }
-                if let g = i.goal { Button { open("goal:" + g.id) } label: { HStack(spacing: 12) { Image(systemName: "target").foregroundStyle(Color.g2); VStack(alignment: .leading, spacing: 2) { Text(g.title).foregroundStyle(Color.ink); if let c = i.check, !c.isEmpty { Text("Finished when: \(c)").font(.footnote).foregroundStyle(Color.mute) } }; Spacer(minLength: 0); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.faint) }.multilineTextAlignment(.leading).contentShape(.rect) }.buttonStyle(.plain).padding(.vertical, 4) }
+                if let g = i.goal { Button { open("goal:" + g.id) } label: { HStack(spacing: 12) { Glyph("goals", 19).foregroundStyle(Color.g2); VStack(alignment: .leading, spacing: 2) { Text(g.title).foregroundStyle(Color.ink); if let c = i.check, !c.isEmpty { Text("Finished when: \(c)").font(.footnote).foregroundStyle(Color.mute) } }; Spacer(minLength: 0); Image(systemName: "chevron.right").font(.caption.weight(.medium)).foregroundStyle(Color.faint) }.multilineTextAlignment(.leading).contentShape(.rect) }.buttonStyle(.plain).padding(.vertical, 4) }
                 if i.isOpen { plans(i) }
                 if i.canFinish, let g = give(i) {
                     if g.github, !g.branch.isEmpty { line("When you approve") { Menu(to(g) == "pr" ? "Pull request into \(g.main)" : "Your \(g.branch) branch") { Button("Your \(g.branch) branch, on your Mac") { lands = "local" }; Button("A new pull request into \(g.main)") { lands = "pr" } } } }
@@ -29,19 +29,18 @@ struct ItemView: View {
                 if let l = i.links, !l.isEmpty { VStack(spacing: 0) { ForEach(l, id: \.self) { link($0) } } }
                 if i.mail != nil, i.isOpen { Text("Once you reply in Gmail, Docket checks this off.").font(.footnote).foregroundStyle(Color.mute) }
                 if (i.canGive && can(i)) || (i.mail != nil && i.isOpen) { Button("Start it in Claude on your Mac instead") { start(i) }.foregroundStyle(Color.blue).padding(.top, 10) }
-                if i.kind == "task", i.group != "done" { Button("Delete task") { sure = true }.foregroundStyle(Color.mute).padding(.top, 10).confirmationDialog("Delete this task? You can put it back for 30 days.", isPresented: $sure, titleVisibility: .visible) { Button("Delete", role: .destructive) { Task { if await mac.delete(i.key) { dismiss() } } } } }
             }.font(.ui(16)).padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
         }.scrollDismissesKeyboard(.interactively).safeAreaBar(edge: .bottom) { bar(i) }
     }
     /// It's time. Say it's done below, or pick when it comes back.
     private func due(_ i: Item) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(i.why, systemImage: "bell.fill").labelStyle(Tight()).font(.subheadline.weight(.semibold)).foregroundStyle(Color.dawn)
+            Label(i.why, glyph: "bell", 16).labelStyle(Tight()).font(.subheadline.weight(.medium)).foregroundStyle(Color.dawn)
             if let n = i.number { HStack(spacing: 10) { TextField("\(n.prefix(1).uppercased() + n.dropFirst()) now", text: $number).keyboardType(.decimalPad).padding(.horizontal, 16).frame(height: 46).background(Color.panel, in: .capsule); Button("Save") { let v = number; run { if await mac.finish(i.key, value: v, seen: i.due) { mac.finished += 1; dismiss() } } }.buttonStyle(Chip(on: true)).disabled(number.isEmpty) } }
             ScrollView(.horizontal) { HStack(spacing: 8) { ForEach(Soon.allCases, id: \.self) { s in Button(s.rawValue) { run { await mac.remind(i.key, at: s.date()) } }.buttonStyle(Chip()) } } }.scrollIndicators(.hidden).scrollClipDisabled()
         }.padding(.vertical, 6)
     }
-    private func line(_ n: String, @ViewBuilder _ f: () -> some View) -> some View { HStack { Text(n).foregroundStyle(Color.mute); Spacer(minLength: 12); f().tint(Color.ink) }.frame(minHeight: 46).overlay(alignment: .bottom) { Color.line.frame(height: 0.5) } }
+    private func line(_ n: String, @ViewBuilder _ f: () -> some View) -> some View { HStack { Text(n).foregroundStyle(Color.mute); Spacer(minLength: 12); f().tint(Color.ink) }.frame(minHeight: 40).overlay(alignment: .bottom) { Color.line.frame(height: 0.5) } }
     /// When it comes back, where it belongs and who does it.
     private func plans(_ i: Item) -> some View {
         VStack(spacing: 0) {
@@ -77,8 +76,8 @@ struct LinearLink: View {
     @Bindable var mac: Mac; var item: Item; var issue: Issue; var after: () -> Void; @State private var sure = false; @Environment(\.openURL) private var openURL
     var body: some View {
         HStack(spacing: 10) {
-            Button { if let u = URL(string: issue.url), u.scheme == "https" { openURL(u) } } label: { Label(issue.name, systemImage: "arrow.up.right.square") }.foregroundStyle(Color.blue)
+            Button { if let u = URL(string: issue.url), u.scheme == "https" { openURL(u) } } label: { Label(issue.name, glyph: "link", 17) }.foregroundStyle(Color.blue)
             Spacer(minLength: 0); if item.group == "next" || item.job?.state == "kept" { Button("Mark done in Linear") { sure = true }.foregroundStyle(Color.ink).padding(.horizontal, 14).frame(height: 36).background(Color.up, in: .capsule) }
-        }.font(.subheadline.weight(.medium)).frame(minHeight: 44).confirmationDialog("Mark \(issue.name) done in Linear?", isPresented: $sure, titleVisibility: .visible) { Button("Mark done") { Task { if await mac.linear(item) { after() } } } } message: { Text("People in your workspace will see the change.") }
+        }.font(.subheadline.weight(.medium)).frame(minHeight: 40).confirmationDialog("Mark \(issue.name) done in Linear?", isPresented: $sure, titleVisibility: .visible) { Button("Mark done") { Task { if await mac.linear(item) { after() } } } } message: { Text("People in your workspace will see the change.") }
     }
 }

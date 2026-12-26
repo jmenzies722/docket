@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The indigo card everything important sits on.
-struct Indigo: View { var body: some View { RoundedRectangle(cornerRadius: 30, style: .continuous).fill(LinearGradient(colors: [.duo(0x2c3372, 0x343c88), .duo(0x1a1e45, 0x20265e)], startPoint: .topLeading, endPoint: .bottomTrailing)).overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).fill(RadialGradient(colors: [Color(hex: "#8296ff").opacity(0.22), .clear], center: .topTrailing, startRadius: 0, endRadius: 260)) }.overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.07)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8) }.shadow(color: Color(hex: "#141846").opacity(0.35), radius: 16, y: 10) } }
+struct Indigo: View { var body: some View { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LinearGradient(colors: [.duo(0x292a40, 0x2e3050), .duo(0x20202e, 0x23243a)], startPoint: .topLeading, endPoint: .bottomTrailing)).overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(RadialGradient(colors: [Color(hex: "#8296ff").opacity(0.07), .clear], center: .topTrailing, startRadius: 0, endRadius: 260)) }.overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.1), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8) }.shadow(color: Color(hex: "#141846").opacity(0.35), radius: 16, y: 10) } }
 /// Joins one row to the next with a line that runs from circle to circle. It turns green behind you.
 struct Strand: ViewModifier {
     var up: Bool?; var down: Bool?; var card = false
@@ -35,7 +35,7 @@ struct Thread3: View {
     }
 }
 /// A place on the line that you don't press.
-struct Still: View { var mark: String; var title: String; var note: String; var body: some View { HStack(spacing: 12) { Ring(group: mark); VStack(alignment: .leading, spacing: 2) { Text(title).font(.callout.weight(.medium)).foregroundStyle(Color.mute); if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Color.faint) } }; Spacer(minLength: 0) }.frame(minHeight: 52).accessibilityElement(children: .combine) } }
+struct Still: View { var mark: String; var title: String; var note: String; var body: some View { HStack(spacing: 12) { Ring(group: mark); VStack(alignment: .leading, spacing: 2) { Text(title).font(.callout.weight(.medium)).foregroundStyle(Color.mute); if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Color.faint) } }; Spacer(minLength: 0) }.frame(minHeight: 44).accessibilityElement(children: .combine) } }
 /// Your answer stays on the line, and can be taken back.
 struct Settled: View {
     @Bindable var mac: Mac; var pick: Loop.Pick; var item: Item?; var open: (String) -> Void
@@ -44,7 +44,7 @@ struct Settled: View {
         HStack(spacing: 12) {
             Button { if item != nil { open(p.key) } } label: { HStack(spacing: 12) { Ring(group: p.state == "open" ? "done" : p.state); VStack(alignment: .leading, spacing: 2) { Text(p.title).font(.callout.weight(.medium)).strikethrough(p.state != "moved", color: .faint).foregroundStyle(Color.mute).lineLimit(1); Text(p.state == "some" ? "Your part is done. More tomorrow." : p.state == "moved" ? back : "Done").font(.footnote).foregroundStyle(Color.faint).lineLimit(1) }; Spacer(minLength: 0) }.contentShape(.rect) }.buttonStyle(.plain)
             if item?.kind == "task", p.slot != "claude", mac.state?.loop?.closed == false { Button("Undo") { Task { if p.state == "done" { await mac.act(p.key, "undo") } else { await mac.loop("back", p.key) } } }.buttonStyle(Chip()) }
-        }.frame(minHeight: 52)
+        }.frame(minHeight: 44)
     }
 }
 /// One goal and what today did to it, on the indigo card.
@@ -67,12 +67,12 @@ struct SumCard: View {
     var body: some View {
         let l = loop
         VStack(alignment: .leading, spacing: 14) {
-            HStack { Text(l.closed ? "Today" : "What today did").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.88)); Spacer(); HStack(spacing: 4) { ForEach(l.week, id: \.day) { d in Text(Self.letter(d.day)).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(d.on ? Color(hex: "#20265e") : .white.opacity(0.75)).frame(width: 18, height: 18).background(.white.opacity(d.on ? 1 : 0.15), in: .circle) } }.accessibilityElement().accessibilityLabel("You showed up \(l.week.filter(\.on).count) of the last seven days") }
-            Text(Self.said(l)).font(.title2.bold()).tracking(-0.4).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
+            HStack { Text(l.closed ? "Today" : "What today did").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.88)); Spacer(); HStack(spacing: 4) { ForEach(l.week, id: \.day) { d in Text(Self.letter(d.day)).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(d.on ? Color(hex: "#23243a") : .white.opacity(0.75)).frame(width: 18, height: 18).background(.white.opacity(d.on ? 1 : 0.15), in: .circle) } }.accessibilityElement().accessibilityLabel("You showed up \(l.week.filter(\.on).count) of the last seven days") }
+            Text(Self.said(l)).font(.title2.weight(.medium)).tracking(-0.4).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
             ForEach(l.results.filter(\.on).prefix(3)) { r in Toward(result: r) { open("goal:" + r.goal) } }
             if l.closed, let n = l.next { Text("Tomorrow starts with “\(n.title)”, about \(Words.num(n.minutes)) minutes.").font(.subheadline).foregroundStyle(.white.opacity(0.88)) }
             Button(l.closed ? "Change an answer" : "Finish the day") { busy = true; Task { if await mac.loop(l.closed ? "open" : "close"), !l.closed { mac.finished += 1 }; busy = false } }.buttonStyle(OnCard(strong: !l.closed)).disabled(busy).padding(.top, 2)
-        }.padding(20).background { Indigo() }.accessibilityElement(children: .contain)
+        }.padding(17).background { Indigo() }.accessibilityElement(children: .contain)
     }
     static func letter(_ day: String) -> String { let p = day.split(separator: "-").compactMap { Int($0) }; guard p.count == 3, let d = Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2], hour: 12)) else { return "" }; return d.formatted(.dateTime.weekday(.narrow)) }
 }
@@ -82,10 +82,10 @@ struct NumberCard: View {
     var body: some View {
         let n = number, was = Words.num(n.now)
         VStack(alignment: .leading, spacing: 6) {
-            Label(n.title, systemImage: "target").labelStyle(Tight()).font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.88)).lineLimit(1)
-            Text("How many \(n.what) now?").font(.title2.bold()).tracking(-0.4).foregroundStyle(.white).padding(.top, 6); Text("It was \(was). You're going for \(Words.num(n.target)).").font(.subheadline).foregroundStyle(.white.opacity(0.86))
-            HStack(spacing: 8) { TextField("", text: $text, prompt: Text(was).foregroundStyle(.white.opacity(0.6))).keyboardType(.decimalPad).focused($typing).font(.callout.weight(.semibold)).monospacedDigit().foregroundStyle(.white).tint(.white).padding(.horizontal, 18).frame(height: 46).background(.white.opacity(0.17), in: .capsule).accessibilityLabel("\(n.what) now"); Button("Save") { save(text) }.buttonStyle(OnCard()).disabled(text.isEmpty).opacity(text.isEmpty ? 0.6 : 1); Button("Still \(was)") { save(String(n.now)) }.buttonStyle(OnCard(strong: false)) }.disabled(busy).padding(.top, 14)
-        }.padding(20).background { Indigo() }.accessibilityElement(children: .contain)
+            Label(n.title, glyph: "goals", 15).labelStyle(Tight()).font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.88)).lineLimit(1)
+            Text("How many \(n.what) now?").font(.title2.weight(.medium)).tracking(-0.4).foregroundStyle(.white).padding(.top, 6); Text("It was \(was). You're going for \(Words.num(n.target)).").font(.subheadline).foregroundStyle(.white.opacity(0.86))
+            HStack(spacing: 8) { TextField("", text: $text, prompt: Text(was).foregroundStyle(.white.opacity(0.6))).keyboardType(.decimalPad).focused($typing).font(.callout.weight(.medium)).monospacedDigit().foregroundStyle(.white).tint(.white).padding(.horizontal, 18).frame(height: 46).background(.white.opacity(0.17), in: .capsule).accessibilityLabel("\(n.what) now"); Button("Save") { save(text) }.buttonStyle(OnCard()).disabled(text.isEmpty).opacity(text.isEmpty ? 0.6 : 1); Button("Still \(was)") { save(String(n.now)) }.buttonStyle(OnCard(strong: false)) }.disabled(busy).padding(.top, 14)
+        }.padding(17).background { Indigo() }.accessibilityElement(children: .contain)
     }
     private func save(_ v: String) { busy = true; typing = false; Task { _ = await mac.number(number.goal, v); busy = false } }
 }
@@ -98,10 +98,10 @@ struct ReadyBlock: View {
         VStack(alignment: .leading, spacing: 12) {
             switch r?.state {
             case "ready":
-                Text("Your part, about \(Words.num(r!.minutes)) min").font(.footnote.weight(.semibold)).foregroundStyle(Color.blue)
+                Text("Your part, about \(Words.num(r!.minutes)) min").font(.footnote.weight(.medium)).foregroundStyle(Color.blue)
                 Text(r!.small).font(.headline).foregroundStyle(Color.ink)
                 ForEach(Array(r!.cards.enumerated()), id: \.offset) { n, c in
-                    Button { withAnimation(.snappy) { if shown.remove(n) == nil { shown.insert(n) } } } label: { VStack(alignment: .leading, spacing: 8) { HStack(alignment: .firstTextBaseline, spacing: 10) { Text("\(n + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Color.blue); Text(c.front).font(.callout.weight(.medium)).foregroundStyle(Color.ink); Spacer(minLength: 0); Turn(on: shown.contains(n)) }; if shown.contains(n) { Text(c.back).font(.callout).foregroundStyle(Color.mute).padding(.leading, 20).transition(.opacity) } }.multilineTextAlignment(.leading).padding(14).background(Color.bg.opacity(0.75), in: .rect(cornerRadius: 14)).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint(shown.contains(n) ? "" : "Shows the answer")
+                    Button { withAnimation(.snappy) { if shown.remove(n) == nil { shown.insert(n) } } } label: { VStack(alignment: .leading, spacing: 8) { HStack(alignment: .firstTextBaseline, spacing: 10) { Text("\(n + 1)").font(.footnote.weight(.medium)).foregroundStyle(Color.blue); Text(c.front).font(.callout.weight(.medium)).foregroundStyle(Color.ink); Spacer(minLength: 0); Turn(on: shown.contains(n)) }; if shown.contains(n) { Text(c.back).font(.callout).foregroundStyle(Color.mute).padding(.leading, 20).transition(.opacity) } }.multilineTextAlignment(.leading).padding(14).background(Color.bg.opacity(0.75), in: .rect(cornerRadius: 14)).contentShape(.rect) }.buttonStyle(.plain).accessibilityHint(shown.contains(n) ? "" : "Shows the answer")
                 }
                 if !r!.text.isEmpty { Prose(text: r!.text) }
                 ScrollView(.horizontal) { HStack(spacing: 8) { ask("Make it smaller", "smaller"); ask("Give me a new one", "prep"); if !r!.text.isEmpty { Button("Copy") { UIPasteboard.general.string = r!.text; mac.say("Copied.") }.buttonStyle(Chip()) } } }.scrollIndicators(.hidden).scrollClipDisabled()
@@ -176,12 +176,12 @@ struct DonePage: View {
         if let s = mac.state {
             let all = s.shown("done", only), goals = s.goals(only), p = Past(all, goals, day: day, by: by, now: s.now), you = p.show.filter { !Past.claude($0) }.count, days = Array(Set(p.show.map { Words.bucket($0.at) })).sorted(by: >)
             Rows(mac: mac) { VStack(alignment: .leading, spacing: 16) { Hero(title: "Done", sub: ""); count(p, you); bars(p); chips(all, goals) } } content: {
-                if !p.moved.isEmpty { Head(name: "What it moved"); ForEach(p.moved) { m in Button { open("goal:" + m.goal) } label: { moved(m) }.buttonStyle(.plain).quietRow(top: 0, bottom: 0) } }
+                if !p.moved.isEmpty { Head(name: "What it moved"); ForEach(p.moved) { m in Button { open("goal:" + m.goal) } label: { moved(m) }.buttonStyle(.plain).seat(m.id == p.moved.first?.id, m.id == p.moved.last?.id) } }
                 if only == nil, !s.runs.isEmpty, by.isEmpty || by == "claude", day == nil || day == Words.bucket(s.now) { Head(name: "Claude's day so far"); DayView(state: s) { k in if s.items.contains(where: { $0.key == k }) { open(k) } }.quietRow(top: 6, bottom: 4) }
                 if p.show.isEmpty { Quiet(text: all.isEmpty ? "Nothing yet. What you and Claude finish shows up here." : "Nothing here \(when).") }
-                ForEach(days, id: \.self) { d in let a = p.show.filter { Words.bucket($0.at) == d }; Head(name: name(d), n: a.count); ForEach(a) { Line(mac: mac, item: $0, open: open) } }
+                ForEach(days, id: \.self) { d in let a = p.show.filter { Words.bucket($0.at) == d }; Head(name: name(d), n: a.count); ForEach(a) { Line(mac: mac, item: $0, open: open, first: $0.key == a.first?.key, last: $0.key == a.last?.key) } }
                 if only == nil, let old = s.gone, !old.isEmpty {
-                    Button { withAnimation(.snappy) { gone.toggle() } } label: { HStack { VStack(alignment: .leading, spacing: 2) { Text("Recently deleted").font(.callout.weight(.medium)).foregroundStyle(Color.ink); Text("\(Words.count(old.count, "thing")) you can put back, for 30 days").font(.footnote).foregroundStyle(Color.mute) }; Spacer(); Turn(on: gone) }.frame(minHeight: 52).contentShape(.rect) }.buttonStyle(.plain).accessibilityValue(gone ? "Open" : "Closed").quietRow(top: 14, bottom: 0)
+                    Button { withAnimation(.snappy) { gone.toggle() } } label: { HStack { VStack(alignment: .leading, spacing: 2) { Text("Recently deleted").font(.callout.weight(.medium)).foregroundStyle(Color.ink); Text("\(Words.count(old.count, "thing")) you can put back, for 30 days").font(.footnote).foregroundStyle(Color.mute) }; Spacer(); Turn(on: gone) }.frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).accessibilityValue(gone ? "Open" : "Closed").quietRow(top: 14, bottom: 0)
                     if gone { ForEach(old.prefix(30)) { g in HStack(spacing: 12) { VStack(alignment: .leading, spacing: 2) { Text(g.title).font(.callout).foregroundStyle(Color.ink).lineLimit(2); Text((g.goal ? "Goal\(g.steps > 0 ? ", " + Words.count(g.steps, "open step") : ""). " : "") + "Deleted \(Words.ago(g.at))").font(.footnote).foregroundStyle(Color.mute) }; Spacer(minLength: 0); Button("Put back") { Task { await mac.putBack(g.key) } }.buttonStyle(Chip()) }.quietRow(top: 8, bottom: 8) } }
                 }
             }.sensoryFeedback(.selection, trigger: day).sensoryFeedback(.selection, trigger: by)
@@ -191,7 +191,7 @@ struct DonePage: View {
     private func name(_ d: Double) -> String { let n = Words.day(d + 21_600_000); return n == "Today" || n == "Yesterday" ? n : Date(timeIntervalSince1970: d / 1000).formatted(.dateTime.weekday(.wide)) }
     private func count(_ p: Past, _ you: Int) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) { Text("\(p.show.count)").font(.system(size: 46, weight: .bold)).tracking(-1.5).monospacedDigit().foregroundStyle(Color.ink).contentTransition(.numericText()); Text("finished \(when)").font(.callout).foregroundStyle(Color.mute) }.accessibilityElement(children: .combine)
+            HStack(alignment: .firstTextBaseline, spacing: 8) { Text("\(p.show.count)").font(.system(size: 38, weight: .regular)).tracking(-1.5).monospacedDigit().foregroundStyle(Color.ink).contentTransition(.numericText()); Text("finished \(when)").font(.callout).foregroundStyle(Color.mute) }.accessibilityElement(children: .combine)
             HStack(spacing: 14) { who("\(you) by you", .g1); who("\(p.show.count - you) by Claude", .g2) }
         }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
@@ -200,11 +200,11 @@ struct DonePage: View {
         HStack(spacing: 4) { ForEach(p.bars) { b in
             let h = { (n: Int) in CGFloat(n) / CGFloat(p.top) * 84 }, on = day == b.day
             Button { withAnimation(.spring(duration: 0.45, bounce: 0.2)) { day = on ? nil : b.day } } label: { VStack(spacing: 6) {
-                Text(b.all > 0 ? "\(b.all)" : " ").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Color.ink).contentTransition(.numericText())
+                Text(b.all > 0 ? "\(b.all)" : " ").font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(Color.ink).contentTransition(.numericText())
                 VStack(spacing: 2) { Spacer(minLength: 0); if b.claude > 0 { RoundedRectangle(cornerRadius: 5).fill(Color.g2).frame(height: h(b.claude)) }; if b.you > 0 { RoundedRectangle(cornerRadius: 5).fill(Color.g1).frame(height: h(b.you)) }; Color.track.frame(height: 1.5) }.frame(width: 24, height: 92)
                 Text(name(b.day) == "Today" ? "Today" : Date(timeIntervalSince1970: b.day / 1000).formatted(.dateTime.weekday(.abbreviated))).font(.caption.weight(on ? .semibold : .regular)).foregroundStyle(on ? Color.blue : .faint).lineLimit(1).minimumScaleFactor(0.8)
             }.padding(.vertical, 8).frame(maxWidth: .infinity).background(on ? Color.action.opacity(0.13) : .clear, in: .rect(cornerRadius: 14)).opacity(day == nil || on ? 1 : 0.5).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("\(name(b.day)): \(Words.count(b.you, "thing")) by you, \(b.claude) by Claude").accessibilityAddTraits(on ? .isSelected : [])
-        } }.padding(.horizontal, -6).dynamicTypeSize(...DynamicTypeSize.xLarge)
+        } }.raised(6, 6).dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
     private func chips(_ all: [Item], _ goals: [Goal]) -> some View {
         let some = goals.filter { g in all.contains { $0.goal?.id == g.id } }
@@ -213,6 +213,6 @@ struct DonePage: View {
         } } }.scrollIndicators(.hidden).scrollClipDisabled()
     }
     private func moved(_ m: Past.Step) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) { Text(m.title).font(.callout.weight(.medium)).foregroundStyle(Color.ink).lineLimit(1); Spacer(minLength: 10); Text(Words.num(m.from)).foregroundStyle(Color.mute); Image(systemName: "arrow.right").font(.caption2.weight(.semibold)).foregroundStyle(Color.faint).accessibilityLabel("to"); Text(Words.num(m.to)).font(.title3.weight(.semibold)).foregroundStyle(Color.good).contentTransition(.numericText()); Text(m.what).foregroundStyle(Color.mute).lineLimit(1) }.font(.footnote).monospacedDigit().frame(minHeight: 46).contentShape(.rect).accessibilityElement(children: .combine)
+        HStack(alignment: .firstTextBaseline, spacing: 8) { Text(m.title).font(.callout.weight(.medium)).foregroundStyle(Color.ink).lineLimit(1); Spacer(minLength: 10); Text(Words.num(m.from)).foregroundStyle(Color.mute); Glyph("next", 13).foregroundStyle(Color.faint).accessibilityLabel("to"); Text(Words.num(m.to)).font(.title3.weight(.medium)).foregroundStyle(Color.good).contentTransition(.numericText()); Text(m.what).foregroundStyle(Color.mute).lineLimit(1) }.font(.footnote).monospacedDigit().frame(minHeight: 40).contentShape(.rect).accessibilityElement(children: .combine)
     }
 }

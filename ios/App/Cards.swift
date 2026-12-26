@@ -24,16 +24,16 @@ struct Deck: View {
         let tint = Color.action
         return VStack(alignment: .leading, spacing: 10) {
             HStack { Text("Step \(n + 1) of \(cards.count)"); Spacer(); Text(c.when) }.font(.footnote.weight(.medium)).foregroundStyle(Color.mute)
-            Text(c.title).font(.title2.bold()).tracking(-0.4).foregroundStyle(c.off ? Color.mute : .ink).fixedSize(horizontal: false, vertical: true).padding(.top, 8).accessibilityAddTraits(.isHeader)
-            if c.claude, !c.started { Label("Claude can do this", systemImage: "sparkles").labelStyle(Tight()).font(.subheadline.weight(.medium)).foregroundStyle(Color.blue) }
+            Text(c.title).font(.title3.weight(.medium)).tracking(-0.3).foregroundStyle(c.off ? Color.mute : .ink).fixedSize(horizontal: false, vertical: true).padding(.top, 8).accessibilityAddTraits(.isHeader)
+            if c.claude, !c.started { Label("Claude can do this", glyph: "agents", 17).labelStyle(Tight()).font(.subheadline.weight(.medium)).foregroundStyle(Color.blue) }
             if !c.more.isEmpty { Text(c.more).font(.subheadline).foregroundStyle(Color.mute).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 18)
             if c.started { status(c) } else {
-                if let a = c.act, !c.off { Button { go(c, a) } label: { if busy == c.id { ProgressView().tint(a.strong ? .white : .ink) } else if a.icon.isEmpty { Text(a.title) } else { Label(a.title, systemImage: a.icon) } }.buttonStyle(Main(strong: a.strong)) }
-                if let o = c.other { Button { go(c, o) } label: { Text(o.title).font(.subheadline.weight(.medium)).foregroundStyle(Color.mute).frame(maxWidth: .infinity, minHeight: 36).contentShape(.rect) }.buttonStyle(Press()) }
+                if let a = c.act, !c.off { Button { go(c, a) } label: { if busy == c.id { ProgressView().tint(a.strong ? .white : .ink) } else if a.icon.isEmpty { Text(a.title) } else { Label(a.title, glyph: a.icon, 17) } }.buttonStyle(Main(strong: a.strong)) }
+                if let o = c.other { Button { go(c, o) } label: { Text(o.title).font(.subheadline.weight(.medium)).foregroundStyle(Color.mute).frame(maxWidth: .infinity, minHeight: 32).contentShape(.rect) }.buttonStyle(Press()) }
             }
-        }.disabled(busy != nil).multilineTextAlignment(.leading).padding(22).frame(maxWidth: .infinity, minHeight: 290, maxHeight: .infinity, alignment: .topLeading)
-            .background { RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Color.duo(0x1c1c27, 0xffffff)).overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).fill(LinearGradient(colors: [tint.opacity(c.off ? 0.04 : 0.2), tint.opacity(0.02)], startPoint: .topLeading, endPoint: .center)) }.overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Color.line, lineWidth: 0.7) }.shadow(color: .black.opacity(0.13), radius: 18, y: 10) }
+        }.disabled(busy != nil).multilineTextAlignment(.leading).padding(16).frame(maxWidth: .infinity, minHeight: 208, maxHeight: .infinity, alignment: .topLeading)
+            .background { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.duo(0x1c1c27, 0xffffff)).overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LinearGradient(colors: [tint.opacity(c.off ? 0.04 : 0.2), tint.opacity(0.02)], startPoint: .topLeading, endPoint: .center)) }.overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.line, lineWidth: 0.7) }.shadow(color: .black.opacity(0.13), radius: 18, y: 10) }
             .accessibilityElement(children: .contain)
     }
     /// What became of a step that's been started.
@@ -41,7 +41,7 @@ struct Deck: View {
         let i = c.item, j = i?.job, on = j?.state == "working" || j?.state == "waiting"
         HStack(alignment: .top, spacing: 12) {
             Ring(group: on ? "work" : i?.group ?? "done").padding(.top, 1)
-            VStack(alignment: .leading, spacing: 2) { Text(on ? j?.state == "waiting" ? "Next in line for an agent" : "An agent is on it" : i == nil || i?.group == "done" ? "Done" : j != nil ? i!.why : "On your list").font(.callout.weight(.semibold)).foregroundStyle(Color.ink); if on, let s = j?.steps.last { Text(s).font(.footnote).foregroundStyle(Color.mute).lineLimit(2) } }
+            VStack(alignment: .leading, spacing: 2) { Text(on ? j?.state == "waiting" ? "Next in line for an agent" : "An agent is on it" : i == nil || i?.group == "done" ? "Done" : j != nil ? i!.why : "On your list").font(.callout.weight(.medium)).foregroundStyle(Color.ink); if on, let s = j?.steps.last { Text(s).font(.footnote).foregroundStyle(Color.mute).lineLimit(2) } }
         }.padding(.bottom, 4)
         if let i { Button(j != nil && !on && i.group == "need" ? "See the work" : "Open") { open(i.key) }.buttonStyle(Main(strong: j != nil && !on && i.group == "need")) }
     }
@@ -56,7 +56,7 @@ struct Deck: View {
 /// Cards or a list, whichever you used last.
 struct Way: View {
     @AppStorage("plan") private var way = "cards"
-    var body: some View { Picker("Show the plan as", selection: $way.animation(.snappy)) { Label("Cards", systemImage: "rectangle.stack").tag("cards"); Label("List", systemImage: "list.bullet").tag("list") }.pickerStyle(.segmented).labelsHidden().fixedSize() }
+    var body: some View { Picker("Show the plan as", selection: $way.animation(.snappy)) { Label("Cards", image: "i.cards").tag("cards"); Label("List", image: "i.now").tag("list") }.pickerStyle(.segmented).labelsHidden().fixedSize() }
 }
 extension Mac {
     /// Start one step before the rest of the plan is approved. The words go along, so a plan that changed can't start the wrong one.

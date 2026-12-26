@@ -7,7 +7,7 @@ import { think } from './think.ts';
 import type { Item, LoopView, Pick, PickView, Prep, Result, Slot } from './types.ts';
 
 const DAY = 86_400_000, SLOTS: Slot[] = ['goal', 'work', 'claude'], squash = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim();
-const nine = (now: number) => { const d = new Date(dayStart(now) + DAY); d.setHours(9, 0, 0, 0); return d.getTime(); };
+const nine = (now: number) => { const d = new Date(now); d.setDate(d.getDate() + 1); return d.setHours(9, 0, 0, 0); };
 /** How long your part should take. It shrinks each time the step slips, so a missed day makes the next one easier. */
 export const size = (slips = 0) => slips <= 0 ? 15 : slips === 1 ? 10 : 5;
 
@@ -74,9 +74,10 @@ export class Loop {
     if (JSON.stringify([d.loop, d.days]) !== was) this.store.save();
     this.#early(items, now);
   }
+  /** Whether you have Docket open. Then it's never too late to work ahead. */ here = () => false;
   /** The same switch that plans your morning lets Claude work ahead: today's two of yours, then a reply for each email that waits. One at a time, and never more than eight a day. */
   #early(items: Item[], now: number) {
-    const d = this.store.data, l = d.loop!, h = new Date(now).getHours(); if (!d.mornings || d.tasks.some((t) => t.prep?.state === 'thinking') || h < 5 || h >= 22 || (l.early ?? 0) >= 8) return; const fresh = (t?: Task) => !!t && !t.done && !t.job && !t.ask && t.who !== 'claude' && (t.mail || t.cal ? !t.prep : t.prep?.day !== l.day);
+    const d = this.store.data, l = d.loop!, h = new Date(now).getHours(); if (!d.mornings || d.tasks.some((t) => t.prep?.state === 'thinking') || (!this.here() && (h < 5 || h >= 22)) || (l.early ?? 0) >= 8) return; const fresh = (t?: Task) => !!t && !t.done && !t.job && !t.ask && t.who !== 'claude' && (t.mail || t.cal ? !t.prep : t.prep?.day !== l.day);
     const t = [...(l.closed ? [] : l.picks.filter((p) => p.slot !== 'claude' && this.#state(p, items, now) === 'open').map((p) => this.#task(p.key))), ...d.tasks.filter((t) => t.mail || t.cal)].find(fresh); if (!t) return; l.early = (l.early ?? 0) + 1; void this.prepare(t, now);
   }
   #put(slot: Slot, i: Item, now: number) { const t = this.#task(i.key); this.store.data.loop!.picks.push({ slot, key: i.key, title: i.title.split('\n')[0].slice(0, 200), at: now, ...(t ? { was: { due: t.due, every: t.every, anchor: t.anchor, slot: t.slot, slips: t.slips } } : {}) }); }

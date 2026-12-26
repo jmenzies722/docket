@@ -9,7 +9,7 @@ const DAY = 86_400_000, squash = (s: unknown) => String(s ?? '').replace(/\s+/g,
 /** The two names Gmail can have in Claude Code, and the only two things Docket lets a run do there. Sending, labelling and deleting are left out, so they aren't there to be called. */
 const READS = ['mcp__claude_ai_Gmail', 'mcp__plugin_small-business_gmail'].flatMap((s) => [`${s}__search_threads`, `${s}__get_thread`]), MAY = new Set([...READS, 'StructuredOutput']);
 /** What Gmail itself says about a conversation. The sender, the subject and the link come from here, never from what Claude writes. */
-type Thread = { id: string; from: string; subject: string; url: string; at: number; mine: boolean };
+type Thread = { id: string; from: string; subject: string; url: string; at: number; mine: boolean; /** Your own address, when the newest message is yours. */ me?: string };
 type Pick = { id: string; title: string; want: string; due: string; area: string };
 const SCHEMA = { type: 'object', additionalProperties: false, required: ['items'], properties: { items: { type: 'array', maxItems: 10, items: { type: 'object', additionalProperties: false, required: ['id', 'title', 'want', 'due', 'area'], properties: {
   id: { type: 'string', description: 'The thread id, copied exactly' }, title: { type: 'string', description: 'A task starting with a verb that names the person and the thing, like "Reply to Dana about the venue dates". Under 12 words.' },
@@ -30,7 +30,7 @@ export function threads(text: string): Thread[] {
   for (const t of Array.isArray(j?.threads) ? j.threads : []) {
     const all = Array.isArray(t?.messages) ? t.messages : [], at = (m: any) => Number(m?.internalDate) || Date.parse(m?.date) || 0, m = [...all].sort((a, b) => at(b) - at(a))[0]; if (!m || !/^[\w-]{6,64}$/.test(String(t.id)) || CONFIG.never.test(JSON.stringify(t))) continue;
     const who = squash(m.sender), mail = /<([^>]+)>/.exec(who)?.[1] ?? who, name = squash((Array.isArray(m.addressDisplayNames) ? m.addressDisplayNames : []).find((x: any) => x?.emailAddress === mail)?.displayName) || squash(who.replace(/<[^>]*>/, '').replace(/"/g, '')) || mail, url = String(t.viewUrl ?? m.viewUrl ?? '');
-    out.push({ id: String(t.id), from: name.slice(0, 80), subject: squash(m.subject).slice(0, 160) || 'No subject', url: /^https:\/\/mail\.google\.com\//.test(url) ? url : `https://mail.google.com/mail/#all/${t.id}`, at: at(m), mine: Array.isArray(m.labelIds) && m.labelIds.includes('SENT') });
+    out.push({ id: String(t.id), from: name.slice(0, 80), subject: squash(m.subject).slice(0, 160) || 'No subject', url: /^https:\/\/mail\.google\.com\//.test(url) ? url : `https://mail.google.com/mail/#all/${t.id}`, at: at(m), mine: Array.isArray(m.labelIds) && m.labelIds.includes('SENT'), ...(Array.isArray(m.labelIds) && m.labelIds.includes('SENT') && /^[^\s@]+@[^\s@]+$/.test(mail) ? { me: mail } : {}) });
   } return out;
 }
 type Found = { picks: Pick[]; threads: Map<string, Thread>; why: string };
@@ -61,8 +61,8 @@ export class Mails {
   get on() { return this.store.data.mail.on; }
   close() { this.#closed = true; this.#live?.kill('SIGTERM'); }
   turn(on: boolean) { const m = this.store.data.mail; m.on = on; this.trouble = ''; if (!on) { this.#live?.kill('SIGTERM'); this.#live = null; } this.store.save(); this.changed(); if (on) void this.check(); }
-  /** Every half hour while you're likely up. It uses your Claude plan, so not more. */
-  tick(now = Date.now()) { const h = new Date(now).getHours(); if (this.on && !this.#live && h >= 7 && h < 22 && now - this.store.data.mail.at > 1_800_000) void this.check(now); }
+  /** Every half hour while you're up: in the day, or any time you have Docket open. It uses your Claude plan, so not more. */
+  tick(now = Date.now(), here = false) { const h = new Date(now).getHours(); if (this.on && !this.#live && (here || (h >= 7 && h < 22)) && now - this.store.data.mail.at > 1_800_000) void this.check(now); }
 
   async check(now = Date.now()) {
     if (!this.on || this.#live || this.#closed) return; const m = this.store.data.mail; m.at = now; this.store.save();
@@ -71,6 +71,7 @@ export class Mails {
   }
   #keep({ picks, threads }: Found, now: number) {
     const d = this.store.data, m = d.mail, open = (id: string) => d.tasks.find((t) => t.mail?.id === id && !t.done);
+    m.me = [...threads.values()].map((t) => t.me ?? /[?&]authuser=([^&#\s]+@[^&#\s]+)/.exec(t.url)?.[1]).find(Boolean) ?? m.me;
     // You answered it in Gmail, so it's done here too.
     for (const t of threads.values()) { const k = t.mine ? open(t.id) : undefined; if (k && !k.job && t.at > k.mail!.at) { k.done = now; k.proof = 'You replied in Gmail'; delete k.slot; } }
     for (const p of picks.slice(0, 10)) {
@@ -82,5 +83,5 @@ export class Mails {
     for (const [k, at] of Object.entries(m.seen)) if (now - at > 60 * DAY) delete m.seen[k];
   }
   /** For Settings and the phone. */
-  view() { const m = this.store.data.mail; return { on: m.on, at: m.at, busy: this.busy, trouble: this.trouble, open: this.store.data.tasks.filter((t) => t.mail && !t.done).length }; }
+  view() { const m = this.store.data.mail; return { on: m.on, me: m.me ?? '', at: m.at, busy: this.busy, trouble: this.trouble, open: this.store.data.tasks.filter((t) => t.mail && !t.done).length }; }
 }

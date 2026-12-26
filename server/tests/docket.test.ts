@@ -47,7 +47,7 @@ test('a worktree counts as the project it came from', () => {
   const env = { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@example.com', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@example.com' }; execFileSync('git', ['-C', ember, 'commit', '-q', '--allow-empty', '-m', 'x'], { env }); execFileSync('git', ['-C', ember, 'worktree', 'add', '-q', join(roots, 'cuts/one'), '-b', 'one'], { env });
   assert.equal(projectAt(join(roots, 'cuts/one'), [roots]), 'ember'); assert.equal(projectAt(T, [roots]), '');
 });
-test('the day starts at 5 AM', () => { assert.equal(new Date(dayStart(new Date(2026, 11, 24, 2).getTime())).getDate(), 23); assert.equal(new Date(dayStart(new Date(2026, 11, 24, 9).getTime())).getDate(), 24); });
+test('the day starts at midnight, so 2 AM on the 24th is the 24th', () => { assert.equal(new Date(dayStart(new Date(2026, 11, 24, 2).getTime())).getDate(), 24); assert.equal(new Date(dayStart(new Date(2026, 11, 24, 9).getTime())).getDate(), 24); });
 
 test('real sessions land in the right group, and Acme never shows up', async () => {
   session('one', ember, 'Fix the crash', [ask(now - 2 * H, 'fix it'), say(now - H, 'Fixed.\n\nShould I push it?')]);
